@@ -474,4 +474,5 @@ mark.pill.masked::selection { background: transparent; }
   .day .wd { font-size: 10.5px; }
   .week-nav.prev { left: -8px; }
   .week-nav.next { right: -8px; }
+  .week-nav { top: 30px; background: rgba(250, 248, 244, .9); }
 }
