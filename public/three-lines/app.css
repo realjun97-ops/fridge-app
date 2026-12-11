@@ -377,7 +377,7 @@ mark.pill.masked::selection { background: transparent; }
 .entry-lines li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
 .entry-lines .n { color: var(--faint); font-size: 11.5px; min-width: 11px; padding-top: 4px; }
 .entry-lines .s { flex: 1; font-family: var(--serif); font-size: 15.5px; line-height: 1.5; }
-.entry-lines .orig { display: block; color: var(--faint); font-size: 12px; text-decoration: line-through; margin-top: 1px; letter-spacing: .01em; }
+.entry-lines .orig { display: block; color: var(--faint); font-size: 12px; text-decoration: line-through; margin-top: 3px; letter-spacing: .01em; }
 .entry-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed #EDE9DF; justify-content: flex-end; }
 .mini-btn { border: 1px solid var(--border); background: #fff; color: var(--muted); border-radius: 7px; padding: 5px 9px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; }
 .mini-btn:active { background: #F6F3EB; }

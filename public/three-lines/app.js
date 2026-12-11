@@ -678,6 +678,16 @@
     }
     return null;
   }
+  function pickVoiceFor(text) {
+    var isKo = /[\uac00-\ud7a3]/.test(String(text || ''));
+    if (!isKo) return pickVoice();
+    if (!voices.length) loadVoices();
+    for (var i = 0; i < voices.length; i += 1) {
+      if (/^ko/i.test(voices[i].lang)) return voices[i];
+    }
+    return pickVoice();
+  }
+
   function speak(text, btn, rate) {
     if (!('speechSynthesis' in window) || !text) {
       toast('이 브라우저에서는 음성 재생을 지원하지 않습니다');
@@ -685,8 +695,8 @@
     }
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(String(text));
-    var v = pickVoice();
-    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
+    var v = pickVoiceFor(text);
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = /[\uac00-\ud7a3]/.test(String(text)) ? 'ko-KR' : 'en-US'; }
     u.rate = rate || view.rate || 1;
     u.pitch = 1;
     if (btn) {
@@ -709,11 +719,11 @@
     if (!('speechSynthesis' in window)) { toast('음성 재생을 지원하지 않는 브라우저입니다'); return; }
     window.speechSynthesis.cancel();
     var i = 0;
-    var v = pickVoice();
     function next() {
       if (i >= lines.length) return;
+      var v = pickVoiceFor(lines[i]);
       var u = new SpeechSynthesisUtterance(String(lines[i]));
-      if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
+      if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = /[\uac00-\ud7a3]/.test(String(lines[i])) ? 'ko-KR' : 'en-US'; }
       u.rate = view.rate || 1;
       u.onend = function () { i += 1; setTimeout(next, 260); };
       u.onerror = function () { i += 1; setTimeout(next, 120); };
@@ -1374,11 +1384,12 @@
       if (!lines.length) return;
       if (!('speechSynthesis' in window)) { toast('음성 재생을 지원하지 않습니다'); return; }
       window.speechSynthesis.cancel();
-      var v = pickVoice(), i = 0;
+      var i = 0;
       (function next() {
         if (i >= lines.length) return;
+        var v = pickVoiceFor(lines[i]);
         var u = new SpeechSynthesisUtterance(lines[i]);
-        if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
+        if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = /[\uac00-\ud7a3]/.test(String(lines[i])) ? 'ko-KR' : 'en-US'; }
         u.rate = view.rate || 1;
         u.onend = function () { i += 1; setTimeout(next, 240); };
         u.onerror = function () { i += 1; setTimeout(next, 120); };
