@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Three Lines — 3줄 영어일기</title>
+<meta name="description" content="하루 세 줄 영어 일기. 쓰면 Claude가 다듬어 주고, 가려서 외우고, 원어민 음성으로 듣습니다." />
+<meta name="theme-color" content="#FAF8F4" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Three Lines" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="icon" href="./icon-192.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+<div class="app">
+
+  <header class="header">
+    <div class="brand">
+      <h1>Three Lines</h1>
+      <p>An English diary, 3 lines a day.</p>
+    </div>
+    <div class="header-right">
+      <div class="streak zero" id="streakBadge"><span class="flame">🔥</span><span id="streakText">0-day streak</span></div>
+      <button class="icon-btn" id="settingsBtn" aria-label="설정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- iPhone calendar style weekly strip -->
+  <div class="weekbar">
+    <button class="week-nav prev" id="weekPrev" aria-label="이전 주">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="week-strip" id="weekStrip" role="group" aria-label="주간 날짜"></div>
+    <button class="week-nav next" id="weekNext" aria-label="다음 주">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>
+  <div class="weekbar-row">
+    <span class="viewing-note" id="viewingNote"></span>
+    <button class="today-btn" id="todayBtn">Today</button>
+  </div>
+
+  <!-- tabs -->
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="write">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      Write
+    </button>
+    <button class="tab" data-tab="phrase">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>
+      Phrase
+    </button>
+    <button class="tab" data-tab="koe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      Ko&rarr;En
+    </button>
+    <button class="tab" data-tab="review">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
+      Review
+    </button>
+  </nav>
+
+  <!-- ============ WRITE ============ -->
+  <section class="panel active" id="panel-write">
+    <div class="prompt-card">
+      <div class="prompt-label">Today&rsquo;s Prompt</div>
+      <p class="prompt-main" id="writePromptMain">—</p>
+      <p class="prompt-sub" id="writePromptSub"></p>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Line 1</div>
+      <textarea class="line-input" id="w-l1" rows="1" autocapitalize="sentences" spellcheck="true" placeholder="Write one sentence about today."></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 2</div>
+      <textarea class="line-input" id="w-l2" rows="1" autocapitalize="sentences" spellcheck="true" placeholder="One more sentence."></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 3</div>
+      <textarea class="line-input" id="w-l3" rows="1" autocapitalize="sentences" spellcheck="true" placeholder="And the last line."></textarea>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="writeSaveBtn" data-mode="write">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 9.5 8.5 3 11l6.5 2.5L12 20l2.5-6.5L21 11l-6.5-2.5z"/></svg>
+      <span class="label">Save &amp; Feedback</span>
+    </button>
+    <div class="fb-wrap" id="fb-write"></div>
+  </section>
+
+  <!-- ============ PHRASE ============ -->
+  <section class="panel" id="panel-phrase">
+    <div class="prompt-card">
+      <div class="prompt-label">Today&rsquo;s Prompt</div>
+      <p class="prompt-main" id="phraseMain">—</p>
+      <p class="prompt-sub" id="phraseSub">이 표현으로 오늘 하루를 세 줄에 담아 보세요.</p>
+      <div class="prompt-actions">
+        <button class="chip-btn" id="changePhrase">↻ Change Expression</button>
+        <button class="chip-btn" id="savePhrase">☆ 표현장에 저장</button>
+        <button class="chip-btn" id="phraseListen">🔊 Listen</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Line 1</div>
+      <textarea class="line-input" id="p-l1" rows="1" autocapitalize="sentences" spellcheck="true"></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 2</div>
+      <textarea class="line-input" id="p-l2" rows="1" autocapitalize="sentences" spellcheck="true"></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 3</div>
+      <textarea class="line-input" id="p-l3" rows="1" autocapitalize="sentences" spellcheck="true"></textarea>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="phraseSaveBtn" data-mode="phrase">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 9.5 8.5 3 11l6.5 2.5L12 20l2.5-6.5L21 11l-6.5-2.5z"/></svg>
+      <span class="label">Save &amp; Feedback</span>
+    </button>
+    <div class="fb-wrap" id="fb-phrase"></div>
+  </section>
+
+  <!-- ============ KO -> EN ============ -->
+  <section class="panel" id="panel-koe">
+    <div class="koen-hint">
+      <b>한국어로 세 줄</b> 쓰면 자연스러운 영어 세 줄로 다듬어 드려요. 영어 초안이 있으면 함께 넣어 주세요.
+    </div>
+
+    <div class="field">
+      <div class="field-label">Line 1 · 한국어</div>
+      <textarea class="line-input ko-input" id="k-l1" rows="1" placeholder="오늘 아침에 일찍 일어났다."></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 2 · 한국어</div>
+      <textarea class="line-input ko-input" id="k-l2" rows="1" placeholder="점심에 동료와 국밥을 먹었다."></textarea>
+    </div>
+    <div class="field">
+      <div class="field-label">Line 3 · 한국어</div>
+      <textarea class="line-input ko-input" id="k-l3" rows="1" placeholder="저녁에는 산책을 하며 생각을 정리했다."></textarea>
+    </div>
+
+    <button class="draft-toggle" id="draftToggle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      영어 초안 (선택)
+    </button>
+    <div class="draft-body" id="draftBody">
+      <div class="field" style="margin-top:10px"><textarea class="line-input en-draft" id="e-l1" rows="1" placeholder="English draft, if you have one."></textarea></div>
+      <div class="field" style="margin-top:9px"><textarea class="line-input en-draft" id="e-l2" rows="1" placeholder="English draft, if you have one."></textarea></div>
+      <div class="field" style="margin-top:9px"><textarea class="line-input en-draft" id="e-l3" rows="1" placeholder="English draft, if you have one."></textarea></div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="koenSaveBtn" data-mode="koe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      <span class="label">Translate &amp; Polish</span>
+    </button>
+    <div class="fb-wrap" id="fb-koe"></div>
+  </section>
+
+  <!-- ============ REVIEW ============ -->
+  <section class="panel" id="panel-review">
+    <div class="review-head">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="reviewSearch" placeholder="문장·표현 검색" autocomplete="off" />
+      </div>
+    </div>
+    <div class="filters" id="reviewFilters">
+      <button class="chip-btn on" data-filter="all">All</button>
+      <button class="chip-btn" data-filter="write">Write</button>
+      <button class="chip-btn" data-filter="phrase">Phrase</button>
+      <button class="chip-btn" data-filter="koe">Ko&rarr;En</button>
+      <button class="chip-btn" id="reviewRetrieve">👁 가리기 암기</button>
+    </div>
+
+    <div class="section-title">
+      <h3>Saved entries</h3>
+      <span class="count" id="entryCount"></span>
+    </div>
+    <div id="reviewList"></div>
+
+    <div class="section-title">
+      <h3>표현장 · Expression vault</h3>
+      <span class="count" id="vaultCount"></span>
+    </div>
+    <div id="vaultList"></div>
+  </section>
+
+  <div class="syncline" id="syncLine"><span class="dot-status" id="syncDot"></span><span id="syncText">불러오는 중…</span></div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button class="modal-close" id="settingsClose" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="set-block">
+      <h3>Claude API key</h3>
+      <p class="desc">키가 있으면 세 줄을 바로 다듬어 줍니다. 이 브라우저에만 저장되고, 이 앱의 서버(<code>/api/claude</code>)를 거쳐 Anthropic으로 전달됩니다.</p>
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" />
+      <div class="row">
+        <button class="chip-btn on" id="apiKeySave">저장</button>
+        <button class="chip-btn" id="apiKeyClear">삭제</button>
+        <button class="chip-btn" id="copyPromptBtn">Copy Prompt for Claude</button>
+      </div>
+      <p class="desc" style="margin:9px 0 0" id="keyState"></p>
+    </div>
+
+    <div class="set-block">
+      <h3>Voice speed</h3>
+      <p class="desc">원어민 음성(en-US) 재생 속도입니다.</p>
+      <div class="seg" id="rateSeg">
+        <button data-rate="1">1.0×</button>
+        <button data-rate="0.85">0.85× slow</button>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <h3>Cloud sync</h3>
+      <p class="desc">기록·표현장·연속일수를 Supabase 한 행(<code>three-lines-diary</code>)에 보관합니다.</p>
+      <div class="set-status"><span class="dot-status" id="setSyncDot"></span><span id="setSyncText">—</span></div>
+      <div class="row">
+        <button class="chip-btn" id="syncNow">지금 동기화</button>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <h3>Data</h3>
+      <p class="desc">기록은 JSON으로 내려받을 수 있습니다.</p>
+      <div class="row">
+        <button class="chip-btn" id="exportBtn">JSON 내보내기</button>
+        <button class="chip-btn" id="wipeBtn" style="color:#A6463B">모든 기록 삭제</button>
+      </div>
+    </div>
+
+    <div class="version">Three Lines · v1.0 · fridge-app</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="./app.js"></script>
+</body>
+</html>
