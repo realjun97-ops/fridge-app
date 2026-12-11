@@ -462,3 +462,16 @@ mark.pill.masked::selection { background: transparent; }
   .modal { border-radius: 18px; margin-bottom: 24px; }
   .modal-backdrop { align-items: center; }
 }
+
+/* very narrow phones (320–360px) */
+@media (max-width: 360px) {
+  .app { padding-left: 14px; padding-right: 14px; }
+  .brand h1 { font-size: 27px; }
+  .brand p { font-size: 12px; white-space: normal; }
+  .streak { font-size: 11px; padding: 5px 8px 5px 7px; }
+  .icon-btn { width: 30px; height: 30px; }
+  .day .num { width: 34px; height: 34px; font-size: 17px; }
+  .day .wd { font-size: 10.5px; }
+  .week-nav.prev { left: -8px; }
+  .week-nav.next { right: -8px; }
+}
