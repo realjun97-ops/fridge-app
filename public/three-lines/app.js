@@ -730,7 +730,11 @@
           '</div>';
         }).join('') + '</div>';
       }
+      var origHTML = c.original
+        ? '<p class="fb-orig"><span class="fb-orig-tag">내 글</span>' + esc(c.original) + '</p>'
+        : '';
       rows += '<li class="fb-item">' +
+        origHTML +
         '<div class="fb-line">' +
           '<span class="fb-num">' + num + '.</span>' +
           '<p class="fb-sentence">' + highlightHTML(text, c.highlightChunk, masked) + '</p>' +
