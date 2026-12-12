@@ -5,7 +5,7 @@
 export const config = { maxDuration: 60 }
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
-const MODELS = ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-latest', 'claude-3-7-sonnet-latest']
+const MODELS = ['claude-sonnet-4-6', 'claude-haiku-4-5-20251001']
 
 const SYSTEM = `You are Three Lines, a warm and precise English diary coach for a Korean learner.
 The learner writes up to three short English lines a day (or Korean lines to be turned into English).
