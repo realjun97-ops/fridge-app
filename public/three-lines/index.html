@@ -34,6 +34,16 @@
     </div>
   </header>
 
+  <!-- space (profile) -->
+  <div class="userbar">
+    <button class="user-chip" id="userChip" aria-haspopup="dialog" aria-label="공간 전환">
+      <span class="avatar" id="userChipAvatar">내</span>
+      <span class="uname" id="userChipName">내 일기</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <button class="lock-btn" id="lockBtn" hidden>🔒 잠금</button>
+  </div>
+
   <!-- iPhone calendar style weekly strip -->
   <div class="weekbar">
     <button class="week-nav prev" id="weekPrev" aria-label="이전 주">
@@ -246,8 +256,29 @@
     </div>
 
     <div class="set-block">
+      <h3>공간 · 가족·지인 초대</h3>
+      <p class="desc">지금 공간: <b id="setSpaceName">내 일기</b> · 기록은 공간마다 따로 보관됩니다.</p>
+      <div class="row">
+        <button class="chip-btn" id="setSpaceBtn">공간 전환 · 초대 링크</button>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <h3>공간 잠금 · PIN</h3>
+      <p class="desc" id="pinStateText">잠금 없음 — 이 공간은 비밀번호 없이 열립니다.</p>
+      <input type="password" id="pinCurrent" inputmode="numeric" maxlength="8" placeholder="현재 비밀번호" autocomplete="current-password" hidden />
+      <input type="password" id="pinNew" inputmode="numeric" maxlength="8" placeholder="새 비밀번호 (숫자 4자리)" autocomplete="new-password" />
+      <input type="password" id="pinConfirm" inputmode="numeric" maxlength="8" placeholder="한 번 더 입력" autocomplete="new-password" style="margin-top:8px" />
+      <div class="row">
+        <button class="chip-btn on" id="pinSaveBtn">PIN 설정</button>
+        <button class="chip-btn" id="pinRemoveBtn" hidden>잠금 해제</button>
+      </div>
+      <p class="desc" style="margin:9px 0 0" id="pinStateNote">비밀번호는 해시(SHA-256)로 저장되며 평문은 어디에도 남지 않습니다.</p>
+    </div>
+
+    <div class="set-block">
       <h3>Cloud sync</h3>
-      <p class="desc">기록·표현장·연속일수를 Supabase 한 행(<code>three-lines-diary</code>)에 보관합니다.</p>
+      <p class="desc">기록·표현장·연속일수를 Supabase의 이 공간 전용 행(<code id="rowIdLabel">three-lines-diary</code>)에 보관합니다.</p>
       <div class="set-status"><span class="dot-status" id="setSyncDot"></span><span id="setSyncText">—</span></div>
       <div class="row">
         <button class="chip-btn" id="syncNow">지금 동기화</button>
@@ -263,7 +294,47 @@
       </div>
     </div>
 
-    <div class="version">Three Lines · v1.0 · fridge-app</div>
+    <div class="version">Three Lines · v1.1 · 공간 분리 · PIN 잠금 · fridge-app</div>
+  </div>
+</div>
+
+<!-- ============ PROFILE / SPACES ============ -->
+<div class="modal-backdrop" id="profileModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="modal-head">
+      <h2 id="profileTitle">공간</h2>
+      <button class="modal-close" id="profileClose" aria-label="닫기">✕</button>
+    </div>
+    <p class="modal-desc">한 기기에서 공간을 나눠 씁니다. 기록은 서로 섞이지 않고, 전용 링크와 비밀번호로 가족·지인에게 보낼 수 있어요.</p>
+    <div class="profile-list" id="profileList"></div>
+    <div class="set-block">
+      <h3>새 공간 만들기</h3>
+      <p class="desc">이름과 비밀번호를 넣으면 전용 링크까지 한 번에 복사됩니다.</p>
+      <input type="text" id="newSpaceName" placeholder="예: 지유, 미셸, 지서" autocomplete="off" maxlength="24" />
+      <div class="quick-names" id="quickNames">
+        <button class="chip-btn" data-quick="지유">지유</button>
+        <button class="chip-btn" data-quick="지서">지서</button>
+        <button class="chip-btn" data-quick="미셸">미셸</button>
+      </div>
+      <input type="password" id="newSpacePin" inputmode="numeric" maxlength="8" placeholder="비밀번호 (숫자 4자리)" autocomplete="new-password" />
+      <p class="link-preview" id="newSpaceLink"></p>
+      <div class="row">
+        <button class="chip-btn on" id="createSpaceBtn">공간 만들고 링크 복사</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ LOCK ============ -->
+<div class="lock-screen" id="lockScreen">
+  <div class="lock-box" id="lockBox">
+    <div class="lock-icon">🔒</div>
+    <h2 id="lockSpace">내 일기</h2>
+    <p class="lock-sub">비밀번호를 입력하면 열립니다.</p>
+    <input type="password" id="pinInput" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off" />
+    <button class="btn btn-primary btn-block" id="pinUnlockBtn">열기</button>
+    <p class="pin-err" id="pinErr"></p>
+    <button class="link-btn" id="lockSwitchBtn">다른 공간으로</button>
   </div>
 </div>
 

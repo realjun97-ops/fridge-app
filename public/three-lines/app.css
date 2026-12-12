@@ -20,6 +20,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 
 html { -webkit-text-size-adjust: 100%; }
 
@@ -90,8 +91,33 @@ button { cursor: pointer; }
 .icon-btn:active { background: #fff; color: var(--ink); }
 .icon-btn svg { width: 16px; height: 16px; }
 
+/* ---------------- user (space) bar ---------------- */
+.userbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; }
+.user-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, .78);
+  border-radius: 999px; padding: 4px 10px 4px 4px;
+  font-size: 12.5px; font-weight: 600; color: var(--ink); letter-spacing: -.01em;
+}
+.user-chip:active { background: #fff; }
+.user-chip .avatar {
+  flex: none; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center; font-size: 11.5px; font-weight: 700;
+  font-family: "Noto Sans KR", var(--sans);
+}
+.user-chip .uname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.user-chip svg { flex: none; width: 11px; height: 11px; color: var(--faint); }
+.lock-btn {
+  flex: none; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, .78);
+  color: var(--muted); border-radius: 999px; padding: 5px 10px;
+  font-size: 11.5px; font-weight: 600;
+}
+.lock-btn:active { background: #fff; color: var(--accent); border-color: var(--accent); }
+.lock-btn[hidden] { display: none; }
+
 /* ---------------- week strip ---------------- */
-.weekbar { margin-top: 18px; position: relative; }
+.weekbar { margin-top: 13px; position: relative; }
 .week-strip {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -418,7 +444,7 @@ mark.pill.masked::selection { background: transparent; }
 /* ---------------- settings modal ---------------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(26, 25, 23, .38);
-  display: none; align-items: flex-end; justify-content: center; z-index: 60;
+  display: none; align-items: flex-end; justify-content: center; z-index: 120;
   backdrop-filter: blur(2px);
 }
 .modal-backdrop.open { display: flex; }
@@ -449,12 +475,84 @@ mark.pill.masked::selection { background: transparent; }
 .seg button.on { background: var(--accent); color: #fff; }
 .version { text-align: center; font-size: 11px; color: var(--faint); margin-top: 16px; }
 
+/* ---------------- profile sheet ---------------- */
+.modal-desc { margin: 2px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.profile-list { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+.profile-row {
+  display: flex; align-items: stretch; gap: 6px;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+}
+.profile-row.current { border-color: #D9BDB6; background: #FDF7F5; }
+.p-switch {
+  flex: 1; min-width: 0; border: 0; background: transparent; text-align: left;
+  display: flex; align-items: center; gap: 9px; padding: 10px 12px;
+}
+.p-switch .avatar {
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  font-family: "Noto Sans KR", var(--sans);
+}
+.profile-row.current .p-switch .avatar { background: var(--accent); color: #fff; }
+.p-main { display: block; min-width: 0; }
+.p-name { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-lock { font-size: 10.5px; font-weight: 400; vertical-align: 1px; }
+.p-id { display: block; font-size: 11px; color: var(--faint); margin-top: 1px; }
+.profile-row.current .p-id { color: #B07A6F; }
+.p-copy {
+  flex: none; border: 0; border-left: 1px solid var(--border); background: #FCFBF7;
+  width: 44px; font-size: 15px; color: var(--muted);
+}
+.p-copy:active { background: #F2EDE3; }
+.quick-names { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.link-preview {
+  margin: 10px 0 0; font-size: 11px; color: var(--muted); line-height: 1.5;
+  word-break: break-all; font-family: var(--sans); min-height: 0;
+}
+.link-preview:empty { display: none; }
+.set-block input[type=password] + input[type=password] { margin-top: 8px; }
+
+/* ---------------- lock screen ---------------- */
+.lock-screen {
+  position: fixed; inset: 0; z-index: 110; display: none;
+  align-items: center; justify-content: center; padding: 24px;
+  background: var(--paper);
+  background-image: radial-gradient(700px 380px at 50% -5%, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0));
+}
+body.locked .lock-screen { display: flex; }
+body.locked .app { visibility: hidden; }
+body.locked { overflow: hidden; }
+.lock-box { width: 100%; max-width: 330px; text-align: center; }
+.lock-box .lock-icon {
+  width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 50%;
+  background: #fff; border: 1px solid var(--border);
+  display: grid; place-items: center; font-size: 24px; box-shadow: var(--shadow);
+}
+.lock-box h2 { margin: 0; font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: -.01em; }
+.lock-box .lock-sub { margin: 6px 0 16px; font-size: 12.5px; color: var(--muted); }
+.lock-box input {
+  width: 100%; text-align: center; letter-spacing: .5em; font-size: 20px;
+  border: 1px solid var(--border-strong); border-radius: 11px; background: #fff;
+  padding: 13px 14px; font-family: var(--serif);
+}
+.lock-box input:focus { outline: none; border-color: #C9AFA8; box-shadow: 0 0 0 3px rgba(184, 58, 45, .07); }
+.lock-box .btn-block { margin-top: 12px; }
+.lock-box .pin-err { min-height: 17px; margin: 9px 0 0; font-size: 12px; color: var(--accent); }
+.link-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; padding: 4px; }
+.lock-box.shake { animation: lockShake .3s ease; }
+@keyframes lockShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-3px); }
+}
+
 /* ---------------- toast ---------------- */
 .toast {
   position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
   transform: translate(-50%, 12px);
   background: #211F1B; color: #F7F4EC; font-size: 12.5px; font-weight: 500;
-  padding: 10px 16px; border-radius: 999px; z-index: 90;
+  padding: 10px 16px; border-radius: 999px; z-index: 200;
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
   max-width: 86vw; text-align: center;
 }

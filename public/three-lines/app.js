@@ -8,8 +8,13 @@
    * ------------------------------------------------------------------ */
   var SB_URL = 'https://kjrmaxxzuwozfosniyrx.supabase.co';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtqcm1heHh6dXdvemZvc25peXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyNTA4MjcsImV4cCI6MjA5MzgyNjgyN30.PMm3pCX1ygvQOYGLbfXxG5VuA8ELFpHnAi6pjetVQD4';
-  var ROW_ID = 'three-lines-diary';
-  var LS_DOC = 'tl.doc.v1';
+  var ROW_ID_BASE = 'three-lines-diary';
+  var LS_DOC_BASE = 'tl.doc.v1';
+  var LS_USER = 'tl.user.v1';
+  var LS_SPACES = 'tl.spaces.v1';
+  var SS_AUTH = 'tl.auth.v1';
+  var DEFAULT_USER = 'default';
+  var DEFAULT_NAME = '내 일기';
   var LS_KEY = 'tl.apiKey.v1';
   var LS_RATE = 'tl.rate.v1';
   var LS_TAB = 'tl.tab.v1';
@@ -123,11 +128,68 @@
   }
   function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function safeSGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function safeSSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+  function safeSDel(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+
+  /* ------------------------------------------------------------------ *
+   * spaces (multi-user) — one space per person, separated by id
+   *   default        → row "three-lines-diary"       · localStorage tl.doc.v1
+   *   <id>           → row "three-lines-diary--<id>"  · localStorage tl.doc.v1--<id>
+   * ------------------------------------------------------------------ */
+  function normUser(raw) {
+    var s = String(raw == null ? '' : raw).toLowerCase().replace(/\s+/g, '');
+    s = s.replace(/[^0-9a-z\uac00-\ud7a3._-]/g, '');
+    s = s.replace(/^[._-]+/, '').replace(/[._-]+$/, '');
+    while (s.indexOf('--') >= 0) s = s.replace(/--/g, '-');
+    return s.slice(0, 24);
+  }
+  function appBase() {
+    var p = String(location.pathname || '/').replace(/index\.html?$/i, '');
+    if (!/\/$/.test(p)) p += '/';
+    return location.origin + p;
+  }
+  function linkFor(userId) {
+    return userId === DEFAULT_USER ? appBase() : appBase() + '?u=' + encodeURIComponent(userId);
+  }
+  function rowIdFor(userId) { return userId === DEFAULT_USER ? ROW_ID_BASE : ROW_ID_BASE + '--' + userId; }
+  function docKeyFor(userId) { return userId === DEFAULT_USER ? LS_DOC_BASE : LS_DOC_BASE + '--' + userId; }
+  function authKeyFor(userId) { return SS_AUTH + '--' + userId; }
+
+  function getSpaces() {
+    try {
+      var a = JSON.parse(safeGet(LS_SPACES) || '[]');
+      if (!Array.isArray(a)) return [];
+      return a.filter(function (x) { return x && x.id && normUser(x.id) === x.id; });
+    } catch (e) { return []; }
+  }
+  function saveSpaces(list) { try { safeSet(LS_SPACES, JSON.stringify(list)); } catch (e) {} }
+  function registerSpace(id, name, pin) {
+    if (!id) return;
+    var list = getSpaces();
+    var found = null;
+    for (var i = 0; i < list.length; i += 1) { if (list[i].id === id) { found = list[i]; break; } }
+    if (found) {
+      if (name) found.name = name;
+      if (typeof pin === 'boolean') found.pin = pin;
+    } else {
+      list.push({ id: id, name: name || (id === DEFAULT_USER ? DEFAULT_NAME : id), pin: !!pin, createdAt: Date.now() });
+    }
+    saveSpaces(list);
+  }
+  function spaceLabel(id) {
+    if (currentUser === id && doc && doc._meta && doc._meta.name) return doc._meta.name;
+    if (id === DEFAULT_USER) return DEFAULT_NAME;
+    var list = getSpaces();
+    for (var i = 0; i < list.length; i += 1) { if (list[i].id === id && list[i].name) return list[i].name; }
+    return id;
+  }
 
   /* ------------------------------------------------------------------ *
    * data document
    * ------------------------------------------------------------------ */
-  function emptyDoc() { return { entries: {}, phrases: [], updatedAt: 0 }; }
+  function emptyMeta() { return { name: '', pinHash: '', salt: '', pinSetAt: 0, updatedAt: 0 }; }
+  function emptyDoc() { return { entries: {}, phrases: [], updatedAt: 0, _meta: emptyMeta() }; }
 
   function normalizeDoc(raw) {
     var d = emptyDoc();
@@ -158,6 +220,14 @@
       });
     }
     d.updatedAt = Number(raw.updatedAt) || 0;
+    var meta = raw._meta && typeof raw._meta === 'object' ? raw._meta : {};
+    d._meta = {
+      name: typeof meta.name === 'string' ? meta.name : '',
+      pinHash: typeof meta.pinHash === 'string' ? meta.pinHash : '',
+      salt: typeof meta.salt === 'string' ? meta.salt : '',
+      pinSetAt: Number(meta.pinSetAt) || 0,
+      updatedAt: Number(meta.updatedAt) || 0
+    };
     return d;
   }
 
@@ -209,7 +279,7 @@
 
   function loadLocal() {
     try {
-      var raw = safeGet(LS_DOC);
+      var raw = safeGet(docKeyFor(currentUser));
       if (!raw) return emptyDoc();
       return normalizeDoc(JSON.parse(raw));
     } catch (e) { return emptyDoc(); }
@@ -217,7 +287,7 @@
 
   function saveLocal() {
     doc.updatedAt = Date.now();
-    try { safeSet(LS_DOC, JSON.stringify(doc)); } catch (e) {}
+    try { safeSet(docKeyFor(currentUser), JSON.stringify(doc)); } catch (e) {}
   }
 
   function mergeDocs(a, b) {
@@ -250,8 +320,29 @@
       }
     });
     out.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
+    if ((other._meta.updatedAt || 0) > (out._meta.updatedAt || 0)) out._meta = other._meta;
+    else if (!out._meta.name && other._meta.name) out._meta.name = other._meta.name;
     return out;
   }
+
+  /* ------------------------------------------------------------------ *
+   * current space (from ?u=, else the last one used on this device)
+   * ------------------------------------------------------------------ */
+  function paramUser() {
+    var m = /[?&]u=([^&#]*)/.exec(location.search || '');
+    if (!m) return '';
+    var v = m[1].replace(/\+/g, ' ');
+    try { v = decodeURIComponent(v); } catch (e) {}
+    return normUser(v);
+  }
+  var currentUser = (function () {
+    var fromUrl = paramUser();
+    if (fromUrl) { safeSet(LS_USER, fromUrl); return fromUrl; }
+    var saved = normUser(safeGet(LS_USER) || '');
+    return saved || DEFAULT_USER;
+  })();
+  registerSpace(DEFAULT_USER, DEFAULT_NAME);
+  if (currentUser !== DEFAULT_USER) registerSpace(currentUser, currentUser);
 
   var doc = loadLocal();
 
@@ -321,8 +412,8 @@
       p.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
     });
   }
-  function cloudRead() {
-    var url = SB_URL + '/rest/v1/fridges?id=eq.' + encodeURIComponent(ROW_ID) + '&select=sections';
+  function cloudRead(uid) {
+    var url = SB_URL + '/rest/v1/fridges?id=eq.' + encodeURIComponent(rowIdFor(uid || currentUser)) + '&select=sections';
     return sbFetch(url, { method: 'GET', cache: 'no-store', headers: sbHeaders() }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
@@ -332,11 +423,13 @@
       return sec && typeof sec === 'object' ? normalizeDoc(sec) : null;
     });
   }
-  function cloudWrite() {
+  function cloudWrite(uid, d) {
+    uid = uid || currentUser;
+    d = d || doc;
     var url = SB_URL + '/rest/v1/fridges?on_conflict=id';
     var payload = {
-      id: ROW_ID,
-      sections: { entries: doc.entries, phrases: doc.phrases, updatedAt: doc.updatedAt, app: 'three-lines' },
+      id: rowIdFor(uid),
+      sections: { entries: d.entries, phrases: d.phrases, updatedAt: d.updatedAt, _meta: d._meta, app: 'three-lines' },
       updated_at: new Date().toISOString()
     };
     return sbFetch(url, {
@@ -362,6 +455,7 @@
 
   var cloudFailed = false;
   function pushCloud(silent) {
+    if (needsLock()) return Promise.resolve();
     setSync('busy', '동기화 중…');
     return cloudRead().catch(function () { return null; }).then(function (remote) {
       // merge first so a newer entry written on another device is never overwritten
@@ -371,6 +465,7 @@
             JSON.stringify(merged.phrases) !== JSON.stringify(doc.phrases)) {
           doc = merged;
           saveLocal();
+          if (needsLock()) { applyLock(true); return; }
           refreshAll();
         }
       }
@@ -387,11 +482,16 @@
   }
 
   function pullCloud() {
+    if (needsLock()) return Promise.resolve();
     setSync('busy', '불러오는 중…');
     return cloudRead().then(function (remote) {
       if (remote) {
         doc = mergeDocs(doc, remote);
         saveLocal();
+        if (needsLock()) { applyLock(true); return; }
+        if (doc._meta.name) registerSpace(currentUser, doc._meta.name, hasPin(doc));
+        renderIdentity();
+        renderProfileList();
         refreshAll(true);
       }
       setSync('ok', '동기화됨 · ' + new Date().toTimeString().slice(0, 5));
@@ -1113,6 +1213,291 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * space identity · PIN lock · switching
+   *   pin is stored only as SHA-256(salt + ':' + pin) in sections._meta
+   * ------------------------------------------------------------------ */
+  function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest && window.TextEncoder) {
+      return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text))).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      });
+    }
+    return Promise.resolve('w' + weakHash(String(text)));
+  }
+  function weakHash(s) {
+    var h1 = 0x811c9dc5, h2 = 0x1000193;
+    for (var i = 0; i < s.length; i += 1) {
+      h1 = ((h1 ^ s.charCodeAt(i)) * 16777619) >>> 0;
+      h2 = (h2 + s.charCodeAt(i) * (i + 7)) >>> 0;
+    }
+    return h1.toString(16) + h2.toString(16);
+  }
+  function newSalt() {
+    var s = '';
+    for (var i = 0; i < 16; i += 1) s += '0123456789abcdef'.charAt(Math.floor(Math.random() * 16));
+    return s;
+  }
+  function pinHashFor(pin, salt) { return sha256Hex(String(salt) + ':' + String(pin)); }
+  function hasPin(d) { d = d || doc; return !!(d && d._meta && d._meta.pinHash); }
+  function isAuthed(uid) { return safeSGet(authKeyFor(uid || currentUser)) === '1'; }
+  function needsLock() { return hasPin(doc) && !isAuthed(currentUser); }
+  function isPinFormat(pin) { return /^\d{4,8}$/.test(String(pin || '')); }
+
+  function applyLock(force) {
+    var locked = typeof force === 'boolean' ? force : needsLock();
+    document.body.classList.toggle('locked', locked);
+    if (!locked) return;
+    var nameEl = $('#lockSpace');
+    if (nameEl) nameEl.textContent = spaceLabel(currentUser);
+    var err = $('#pinErr'); if (err) err.textContent = '';
+    var inp = $('#pinInput');
+    if (inp) {
+      inp.value = '';
+      setTimeout(function () {
+        try { if (document.body.classList.contains('locked')) inp.focus(); } catch (e) {}
+      }, 140);
+    }
+  }
+
+  function tryUnlock() {
+    var inp = $('#pinInput');
+    var err = $('#pinErr');
+    if (!inp || !err) return;
+    var pin = (inp.value || '').trim();
+    if (!pin) { err.textContent = '비밀번호를 입력해 주세요.'; return; }
+    var btn = $('#pinUnlockBtn');
+    btn.disabled = true;
+    pinHashFor(pin, doc._meta.salt).then(function (h) {
+      btn.disabled = false;
+      if (h === doc._meta.pinHash) {
+        safeSSet(authKeyFor(currentUser), '1');
+        inp.value = '';
+        err.textContent = '';
+        applyLock(false);
+        setTab(view.tab, true);
+        refreshAll();
+        pullCloud();
+        toast('열었습니다');
+      } else {
+        err.textContent = '비밀번호가 맞지 않습니다.';
+        var box = $('#lockBox');
+        if (box) {
+          box.classList.remove('shake');
+          void box.offsetWidth;
+          box.classList.add('shake');
+        }
+        inp.value = '';
+        try { inp.focus(); } catch (e) {}
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      err.textContent = '확인하지 못했습니다. 다시 시도해 주세요.';
+    });
+  }
+
+  function renderIdentity() {
+    var label = spaceLabel(currentUser);
+    var nm = $('#userChipName'); if (nm) nm.textContent = label;
+    var av = $('#userChipAvatar'); if (av) av.textContent = String(label || '?').charAt(0);
+    var lb = $('#lockBtn'); if (lb) lb.hidden = !hasPin(doc);
+    var rid = $('#rowIdLabel'); if (rid) rid.textContent = rowIdFor(currentUser);
+    var sn = $('#setSpaceName'); if (sn) sn.textContent = label;
+    document.title = currentUser === DEFAULT_USER ? 'Three Lines — 3줄 영어일기' : 'Three Lines — ' + label;
+  }
+
+  function renderProfileList() {
+    var host = $('#profileList');
+    if (!host) return;
+    var list = getSpaces().slice();
+    var seen = {};
+    list.forEach(function (s) { seen[s.id] = 1; });
+    if (!seen[DEFAULT_USER]) list.unshift({ id: DEFAULT_USER, name: DEFAULT_NAME });
+    if (!seen[currentUser]) list.push({ id: currentUser, name: spaceLabel(currentUser) });
+    list.sort(function (a, b) {
+      if (a.id === DEFAULT_USER) return -1;
+      if (b.id === DEFAULT_USER) return 1;
+      return 0;
+    });
+    host.innerHTML = list.map(function (s) {
+      var cur = s.id === currentUser;
+      var label = cur ? spaceLabel(currentUser) : (s.name || s.id);
+      var initial = String(label || '?').charAt(0);
+      var pin = (cur ? hasPin(doc) : !!s.pin) ? ' <span class="p-lock">🔒</span>' : '';
+      return '<div class="profile-row' + (cur ? ' current' : '') + '">' +
+        '<button class="p-switch" data-switch="' + esc(s.id) + '">' +
+          '<span class="avatar">' + esc(initial) + '</span>' +
+          '<span class="p-main"><span class="p-name">' + esc(label) + pin + '</span>' +
+          '<span class="p-id">' + (s.id === DEFAULT_USER ? '기본 공간' : '@' + esc(s.id)) + (cur ? ' · 지금' : '') + '</span></span>' +
+        '</button>' +
+        '<button class="p-copy" data-copylink="' + esc(s.id) + '" aria-label="초대 링크 복사">🔗</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function openProfile() {
+    renderProfileList();
+    var lp = $('#newSpaceLink'); if (lp) lp.textContent = '';
+    $('#profileModal').classList.add('open');
+  }
+  function closeProfile() { $('#profileModal').classList.remove('open'); }
+
+  function switchUser(userId) {
+    userId = userId === DEFAULT_USER ? DEFAULT_USER : normUser(userId);
+    if (!userId) return;
+    if (userId === currentUser) { applyLock(); renderProfileList(); return; }
+    var prevUser = currentUser;
+    try { commitMode(view.tab === 'review' ? 'write' : view.tab); } catch (e) {}
+    saveLocal();
+    var prevDoc = doc;
+    cloudWrite(prevUser, prevDoc).catch(function () {});
+
+    currentUser = userId;
+    safeSet(LS_USER, userId);
+    doc = loadLocal();
+    registerSpace(userId, doc._meta.name || (userId === DEFAULT_USER ? DEFAULT_NAME : userId));
+
+    view.date = todayStr();
+    view.weekStart = startOfWeek(new Date());
+    view.retrieve = false;
+    reviewState.q = '';
+    reviewState.filter = 'all';
+    var rs = $('#reviewSearch'); if (rs) rs.value = '';
+    $$('#reviewFilters [data-filter]').forEach(function (b) { b.classList.toggle('on', b.dataset.filter === 'all'); });
+    try { history.replaceState(null, '', linkFor(userId)); } catch (e) {}
+
+    renderIdentity();
+    renderProfileList();
+    applyLock();
+    if (needsLock()) { setSync('idle', '잠금 — 비밀번호를 입력하면 동기화합니다'); return; }
+    refreshAll();
+    pullCloud();
+  }
+
+  function previewNewLink() {
+    var el = $('#newSpaceLink');
+    if (!el) return;
+    var id = normUser(($('#newSpaceName').value || '').trim());
+    el.textContent = id && id !== DEFAULT_USER ? linkFor(id) : '';
+  }
+
+  function createSpace() {
+    var rawName = ($('#newSpaceName').value || '').trim();
+    var id = normUser(rawName);
+    var pin = ($('#newSpacePin').value || '').trim();
+    if (!id) { toast('공간 이름을 먼저 넣어 주세요'); return; }
+    if (id === DEFAULT_USER) { toast('다른 이름을 써 주세요'); return; }
+    if (!isPinFormat(pin)) { toast('비밀번호는 숫자 4자리로 정해 주세요'); return; }
+    var name = rawName.replace(/\s+/g, ' ').slice(0, 20);
+    var btn = $('#createSpaceBtn');
+    btn.disabled = true;
+    var salt = newSalt();
+    pinHashFor(pin, salt).then(function (h) {
+      return cloudRead(id).then(function (remote) { return { remote: remote, hash: h }; });
+    }).then(function (r) {
+      btn.disabled = false;
+      $('#newSpaceName').value = '';
+      $('#newSpacePin').value = '';
+      var lp = $('#newSpaceLink'); if (lp) lp.textContent = '';
+      if (r.remote) {
+        var rn = (r.remote._meta && r.remote._meta.name) || name;
+        registerSpace(id, rn, !!r.remote._meta.pinHash);
+        try { safeSet(docKeyFor(id), JSON.stringify(r.remote)); } catch (e) {}
+        closeProfile();
+        switchUser(id);
+        toast('이미 있는 공간입니다 — 그 공간으로 이동합니다');
+        return;
+      }
+      var d = emptyDoc();
+      d._meta = { name: name, pinHash: r.hash, salt: salt, pinSetAt: Date.now(), updatedAt: Date.now() };
+      d.updatedAt = Date.now();
+      try { safeSet(docKeyFor(id), JSON.stringify(d)); } catch (e) {}
+      registerSpace(id, name, true);
+      safeSSet(authKeyFor(id), '1');
+      cloudWrite(id, d).catch(function () {
+        toast('공간은 만들었지만 클라우드에 저장하지 못했습니다 — 연결을 확인해 주세요');
+      });
+      var msg = 'Three Lines — 3줄 영어일기\n' + name + ' 공간입니다.\n' + linkFor(id) + '\n비밀번호: ' + pin;
+      copyText(msg).then(function () {
+        toast(name + ' 공간을 만들고 초대 메시지를 복사했습니다');
+      }).catch(function () {
+        toast(name + ' 공간을 만들었습니다 — 링크는 아래에서 복사할 수 있어요');
+      });
+      closeProfile();
+      switchUser(id);
+    }).catch(function () {
+      btn.disabled = false;
+      toast('공간을 만들지 못했습니다 — 연결을 확인해 주세요');
+    });
+  }
+
+  function renderPinBlock() {
+    var txt = $('#pinStateText');
+    if (!txt) return;
+    var on = hasPin(doc);
+    txt.textContent = on
+      ? '이 공간은 비밀번호로 잠겨 있습니다.' + (doc._meta.pinSetAt ? ' (' + shortDate(ymd(new Date(doc._meta.pinSetAt))) + ' 설정)' : '')
+      : '잠금 없음 — 이 공간은 비밀번호 없이 열립니다.';
+    var cur = $('#pinCurrent'); if (cur) { cur.hidden = !on; cur.value = ''; }
+    var np = $('#pinNew'); if (np) np.value = '';
+    var nc = $('#pinConfirm'); if (nc) nc.value = '';
+    var save = $('#pinSaveBtn'); if (save) save.textContent = on ? 'PIN 변경' : 'PIN 설정';
+    var rem = $('#pinRemoveBtn'); if (rem) rem.hidden = !on;
+  }
+
+  function savePin() {
+    var on = hasPin(doc);
+    var curPin = ($('#pinCurrent').value || '').trim();
+    var pin = ($('#pinNew').value || '').trim();
+    var pin2 = ($('#pinConfirm').value || '').trim();
+    if (!isPinFormat(pin)) { toast('새 비밀번호는 숫자 4자리로 정해 주세요'); return; }
+    if (pin !== pin2) { toast('두 번 입력한 비밀번호가 서로 다릅니다'); return; }
+    var check = on ? pinHashFor(curPin, doc._meta.salt).then(function (h) { return h === doc._meta.pinHash; }) : Promise.resolve(true);
+    check.then(function (ok) {
+      if (!ok) { toast('현재 비밀번호가 맞지 않습니다'); return; }
+      var salt = newSalt();
+      return pinHashFor(pin, salt).then(function (h) {
+        doc._meta.pinHash = h;
+        doc._meta.salt = salt;
+        doc._meta.pinSetAt = Date.now();
+        doc._meta.updatedAt = Date.now();
+        doc.updatedAt = Date.now();
+        saveLocal();
+        safeSSet(authKeyFor(currentUser), '1');
+        registerSpace(currentUser, spaceLabel(currentUser), true);
+        renderIdentity();
+        renderProfileList();
+        renderPinBlock();
+        cloudWrite().catch(function () {});
+        toast(on ? '비밀번호를 바꿨습니다' : '이 공간에 비밀번호를 설정했습니다');
+      });
+    });
+  }
+
+  function removePin() {
+    if (!hasPin(doc)) return;
+    var curPin = ($('#pinCurrent').value || '').trim();
+    pinHashFor(curPin, doc._meta.salt).then(function (h) {
+      if (h !== doc._meta.pinHash) { toast('현재 비밀번호가 맞지 않습니다'); return; }
+      doc._meta.pinHash = '';
+      doc._meta.salt = '';
+      doc._meta.pinSetAt = 0;
+      doc._meta.updatedAt = Date.now();
+      doc.updatedAt = Date.now();
+      saveLocal();
+      safeSDelete(currentUser);
+      registerSpace(currentUser, spaceLabel(currentUser), false);
+      renderIdentity();
+      renderProfileList();
+      renderPinBlock();
+      cloudWrite().catch(function () {});
+      toast('잠금을 해제했습니다');
+    });
+  }
+  function safeSDelete(uid) { safeSDel(authKeyFor(uid)); }
+
+  /* ------------------------------------------------------------------ *
    * tabs
    * ------------------------------------------------------------------ */
   function setTab(tab, noScroll) {
@@ -1135,6 +1520,7 @@
     inp.value = k;
     $('#keyState').textContent = k ? '키가 저장되어 있습니다 (이 브라우저 한정).' : '저장된 키가 없습니다.';
     $$('#rateSeg button').forEach(function (b) { b.classList.toggle('on', parseFloat(b.dataset.rate) === view.rate); });
+    renderPinBlock();
   }
   function closeSettings() { $('#settingsModal').classList.remove('open'); }
 
@@ -1176,14 +1562,46 @@
   /* ------------------------------------------------------------------ *
    * wiring
    * ------------------------------------------------------------------ */
+  function bootLocked() {
+    cloudRead().then(function (remote) {
+      if (remote) {
+        doc = mergeDocs(doc, remote);
+        saveLocal();
+        if (doc._meta.name) registerSpace(currentUser, doc._meta.name, !!doc._meta.pinHash);
+      }
+      var still = needsLock();
+      renderIdentity();
+      renderProfileList();
+      applyLock(still);
+      if (!still) {
+        setTab(view.tab, true);
+        refreshAll();
+        pullCloud();
+      } else {
+        setSync('idle', '잠금 — 비밀번호를 입력하면 동기화합니다');
+      }
+    }).catch(function () {
+      setSync('off', '오프라인 모드 — 비밀번호를 입력하면 이 기기 기록을 엽니다');
+    });
+  }
+
   function init() {
-    renderWeek();
-    syncInputs();
-    updateStreak();
-    setTab(view.tab, true);
-    renderFeedback(view.tab);
-    renderReview();
-    pullCloud();
+    renderIdentity();
+    renderProfileList();
+    var locked = needsLock();
+    applyLock(locked);
+    if (locked) {
+      setSync('idle', '잠금 — 비밀번호를 입력하면 동기화합니다');
+      bootLocked();
+    } else {
+      renderWeek();
+      syncInputs();
+      updateStreak();
+      setTab(view.tab, true);
+      renderFeedback(view.tab);
+      renderReview();
+      pullCloud();
+    }
 
     // tabs
     $$('.tab').forEach(function (b) {
@@ -1507,8 +1925,10 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
     });
     $('#wipeBtn').addEventListener('click', function () {
-      if (!confirm('모든 기록과 표현장을 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+      if (!confirm('이 공간의 모든 기록과 표현장을 삭제합니다. 되돌릴 수 없습니다. 계속할까요?')) return;
+      var keepMeta = doc._meta;
       doc = emptyDoc();
+      doc._meta = keepMeta;
       saveLocal();
       renderWeek(); syncInputs(); updateStreak(); renderReview(); renderFeedback(view.tab);
       cloudWrite().catch(function () {});
@@ -1516,11 +1936,58 @@
       toast('모든 기록을 삭제했습니다');
     });
 
+    // ---- spaces / profile ----
+    $('#userChip').addEventListener('click', openProfile);
+    $('#profileClose').addEventListener('click', closeProfile);
+    $('#profileModal').addEventListener('click', function (e) {
+      if (e.target === $('#profileModal')) closeProfile();
+    });
+    $('#profileList').addEventListener('click', function (e) {
+      var sw = e.target.closest('[data-switch]');
+      if (sw) { closeProfile(); switchUser(sw.dataset.switch); return; }
+      var cp = e.target.closest('[data-copylink]');
+      if (cp) {
+        var uid = cp.dataset.copylink;
+        copyText(linkFor(uid)).then(function () { toast('초대 링크를 복사했습니다'); })
+          .catch(function () { toast('복사에 실패했습니다'); });
+      }
+    });
+    $('#newSpaceName').addEventListener('input', previewNewLink);
+    $('#quickNames').addEventListener('click', function (e) {
+      var q = e.target.closest('[data-quick]');
+      if (!q) return;
+      $('#newSpaceName').value = q.dataset.quick;
+      previewNewLink();
+      try { $('#newSpacePin').focus(); } catch (err) {}
+    });
+    $('#createSpaceBtn').addEventListener('click', createSpace);
+    $('#newSpacePin').addEventListener('keydown', function (e) { if (e.key === 'Enter') createSpace(); });
+
+    // ---- lock ----
+    $('#lockBtn').addEventListener('click', function () {
+      safeSDel(authKeyFor(currentUser));
+      applyLock(true);
+      toast('잠갔습니다');
+    });
+    $('#pinUnlockBtn').addEventListener('click', tryUnlock);
+    $('#pinInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlock(); });
+    $('#lockSwitchBtn').addEventListener('click', openProfile);
+
+    // ---- pin settings ----
+    $('#pinSaveBtn').addEventListener('click', savePin);
+    $('#pinRemoveBtn').addEventListener('click', removePin);
+    $('#setSpaceBtn').addEventListener('click', function () { closeSettings(); openProfile(); });
+    ['#pinNew', '#pinConfirm'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') savePin(); });
+    });
+
     // sync when leaving the page
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') {
         saveLocal();
-        if (Object.keys(doc.entries).length) cloudWrite().catch(function () {});
+        if (!needsLock() && Object.keys(doc.entries).length) cloudWrite().catch(function () {});
       }
     });
   }
