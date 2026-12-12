@@ -8,21 +8,32 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const MODELS = ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-latest', 'claude-3-7-sonnet-latest']
 
 const SYSTEM = `You are Three Lines, a warm and precise English diary coach for a Korean learner.
-The learner writes exactly three short English lines a day (or three Korean lines to be turned into English).
+The learner writes up to three short English lines a day (or Korean lines to be turned into English).
 
 Return ONLY a JSON object, no markdown fences, no preamble, with exactly this shape:
 {
   "encouragement": "짧은 한국어 격려 1~2문장 (구체적으로, 상투적인 말 금지)",
   "corrections": [
-    { "original": "...", "corrected": "...", "highlightChunk": "...", "explanationKo": "..." }
+    {
+      "lineNum": 1,
+      "original": "...",
+      "corrected": "...",
+      "highlightChunk": "...",
+      "explanationKo": "...",
+      "alternatives": [
+        { "style": "구어체", "sentence": "..." },
+        { "style": "깔끔체", "sentence": "..." }
+      ]
+    }
   ]
 }
 
 Rules:
-- "corrections" has exactly one item per input line, in the same order.
+- "corrections" has one item per non-empty input line, preserving its 1-based "lineNum".
 - "corrected" is the learner's sentence made natural and native-like. Keep the learner's meaning, tone and rough length. If the sentence is already natural, return it unchanged (or with a tiny polish) and still give a useful highlight.
 - "highlightChunk" MUST be an exact substring of "corrected": the 2-6 word chunk that is the key improvement (a collocation, a better verb, a fixed phrase). Do not include punctuation-only or single-word articles. When the line already uses the target phrase correctly, highlight that phrase.
 - "explanationKo" is one short Korean sentence explaining why the chunk is better. No English grammar jargon dumps.
+- "alternatives" has 2 natural native expressions for the same meaning: one "구어체" (casual everyday spoken English) and one "깔끔체" (concise, polished English). Both must be complete, natural English sentences.
 - Be kind, never condescending. Do not comment on the learner's life choices, only the English.
 - Never invent new facts about the learner's day.`
 
@@ -49,7 +60,8 @@ function buildUserPrompt(payload) {
     parts.push('For each line: "original" = the Korean line exactly as written; "corrected" = the polished English sentence; "highlightChunk" = the 2-6 word English chunk worth memorising; "explanationKo" = short Korean note on the word choice or grammar point.')
     parts.push('')
     koLines.forEach((line, i) => {
-      parts.push(`Korean line ${i + 1}: ${line || '(empty)'}`)
+      if (!line) return
+      parts.push(`Korean line ${i + 1}: ${line}`)
       if (draft[i]) parts.push(`   learner's English draft ${i + 1}: ${draft[i]}`)
     })
     return parts.join('\n')
@@ -59,15 +71,16 @@ function buildUserPrompt(payload) {
   if (mode === 'phrase') {
     const phrase = clean(payload.phrase, 120)
     const meaning = clean(payload.phraseKo, 120)
-    parts.push(`Task: Give feedback on three English diary lines that should each use the target expression "${phrase}"${meaning ? ` (${meaning})` : ''}.`)
+    parts.push(`Task: Give feedback on the English diary line(s) that should use the target expression "${phrase}"${meaning ? ` (${meaning})` : ''}.`)
     parts.push('If a line misuses the expression, correct it inside the sentence and highlight the expression in the corrected version. If the learner did not use the expression, gently show a natural way to use it inside "corrected".')
     parts.push('')
   } else {
-    parts.push('Task: Give feedback on three English diary lines.')
+    parts.push('Task: Give feedback on the English diary line(s).')
     parts.push('')
   }
   lines.forEach((line, i) => {
-    parts.push(`Line ${i + 1}: ${line || '(empty)'}`)
+    if (!line) return
+    parts.push(`Line ${i + 1}: ${line}`)
   })
   return parts.join('\n')
 }
@@ -91,24 +104,36 @@ function normalize(out, payload) {
   const list = Array.isArray(out && out.corrections) ? out.corrections : []
   const corrections = []
   for (let i = 0; i < 3; i += 1) {
-    const c = list[i] || list.find((x) => x && clean(x.original, 400) === clean(src[i], 400)) || {}
-    const original = clean(c.original, 400) || clean(src[i], 400)
+    const srcText = clean(src[i], 400)
+    if (!srcText) continue
+    const c = list.find((x) => x && Number(x.lineNum) === i + 1)
+      || list.find((x) => x && clean(x.original, 400) === srcText)
+      || list[corrections.length]
+      || {}
+    const original = clean(c.original, 400) || srcText
     const corrected = clean(c.corrected, 600) || original
     let chunk = clean(c.highlightChunk, 120)
-    // highlightChunk must exist inside the corrected sentence, otherwise drop it.
     if (chunk && corrected.toLowerCase().indexOf(chunk.toLowerCase()) < 0) {
       chunk = ''
     }
+    const alts = Array.isArray(c.alternatives)
+      ? c.alternatives.slice(0, 2).map((a) => ({
+          style: clean(a && a.style, 30) || '표현',
+          sentence: clean(a && a.sentence, 600),
+        })).filter((a) => a.sentence)
+      : []
     corrections.push({
+      lineNum: i + 1,
       original,
       corrected,
       highlightChunk: chunk,
       explanationKo: clean(c.explanationKo, 300),
+      alternatives: alts,
     })
   }
   const encouragement = clean(out && out.encouragement, 400)
   return {
-    encouragement: encouragement || '오늘도 세 줄, 잘 채웠어요. 이 문장들을 입 밖으로 한 번 읽어 보세요.',
+    encouragement: encouragement || '오늘도 영어 문장 잘 썼어요. 소리 내어 한 번 읽어 보세요.',
     corrections,
   }
 }

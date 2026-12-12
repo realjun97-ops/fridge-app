@@ -208,7 +208,15 @@ button { cursor: pointer; }
 .chip-btn.on { border-color: var(--accent); color: var(--accent); background: #FDF4F1; }
 
 .field { margin-top: 17px; }
+.field-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
 .field-label { font-size: 10.5px; letter-spacing: .14em; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 7px; }
+.field-head .field-label { margin-bottom: 0; }
+.line-check-btn {
+  border: 1px solid var(--border-strong); background: #fff; color: var(--muted);
+  border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 500;
+}
+.line-check-btn:active { background: #FDF4F1; color: var(--accent); border-color: var(--accent); }
+.line-check-btn[disabled] { opacity: .55; cursor: default; }
 textarea.line-input, input.line-input {
   width: 100%; display: block;
   background: var(--card);
@@ -275,6 +283,17 @@ textarea.en-draft { font-size: 16px; min-height: 46px; background: #FCFBF7; }
 .fb-sentence { flex: 1; font-family: var(--serif); font-size: 17.5px; line-height: 1.55; color: var(--ink); word-break: break-word; }
 .fb-explain { margin: 5px 0 0 24px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 .fb-explain.ko { font-family: "Noto Sans KR", var(--sans); }
+.fb-alts { margin: 8px 0 0 24px; display: flex; flex-direction: column; gap: 6px; }
+.fb-alt {
+  display: flex; align-items: center; gap: 8px;
+  background: #FAF8F4; border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+}
+.fb-alt-tag {
+  flex: none; font-size: 10.5px; font-weight: 600; color: var(--accent);
+  background: var(--accent-soft); padding: 2px 7px; border-radius: 999px;
+}
+.fb-alt-text { flex: 1; font-family: var(--serif); font-size: 14.5px; line-height: 1.45; color: var(--ink); word-break: break-word; }
+.fb-alt .tts-btn { width: 28px; height: 28px; }
 .tts-btn {
   flex: none; width: 33px; height: 33px; border-radius: 50%;
   border: 1px solid var(--border); background: #fff; color: var(--muted);

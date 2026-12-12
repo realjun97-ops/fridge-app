@@ -190,12 +190,17 @@
     var list = Array.isArray(f.corrections) ? f.corrections : [];
     return {
       encouragement: typeof f.encouragement === 'string' ? f.encouragement : '',
-      corrections: list.slice(0, 3).map(function (c) {
+      corrections: list.slice(0, 3).map(function (c, idx) {
+        var alts = Array.isArray(c && c.alternatives) ? c.alternatives.slice(0, 2).map(function (a) {
+          return { style: String((a && a.style) || '표현'), sentence: String((a && a.sentence) || '') };
+        }).filter(function (a) { return a.sentence; }) : [];
         return {
+          lineNum: Number((c && c.lineNum) || (idx + 1)),
           original: String((c && c.original) || ''),
           corrected: String((c && c.corrected) || ''),
           highlightChunk: String((c && c.highlightChunk) || ''),
-          explanationKo: String((c && c.explanationKo) || '')
+          explanationKo: String((c && c.explanationKo) || ''),
+          alternatives: alts
         };
       }),
       ts: Number(f.ts) || 0
@@ -610,13 +615,25 @@
     var rows = '';
     fb.corrections.forEach(function (c, i) {
       var text = c.corrected || c.original;
+      var num = c.lineNum || (i + 1);
+      var altsHTML = '';
+      if (Array.isArray(c.alternatives) && c.alternatives.length) {
+        altsHTML = '<div class="fb-alts">' + c.alternatives.map(function (a) {
+          return '<div class="fb-alt">' +
+            '<span class="fb-alt-tag">' + esc(a.style || '표현') + '</span>' +
+            '<span class="fb-alt-text">' + esc(a.sentence) + '</span>' +
+            '<button class="tts-btn" data-speak="' + esc(a.sentence) + '" aria-label="듣기">' + speakerSVG() + '</button>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
       rows += '<li class="fb-item">' +
         '<div class="fb-line">' +
-          '<span class="fb-num">' + (i + 1) + '.</span>' +
+          '<span class="fb-num">' + num + '.</span>' +
           '<p class="fb-sentence">' + highlightHTML(text, c.highlightChunk, masked) + '</p>' +
           '<button class="tts-btn" data-speak="' + esc(text) + '" aria-label="듣기">' + speakerSVG() + '</button>' +
         '</div>' +
         (c.explanationKo ? '<p class="fb-explain ko">' + esc(c.explanationKo) + '</p>' : '') +
+        altsHTML +
       '</li>';
     });
 
@@ -837,16 +854,18 @@
     '</div>';
   }
 
-  function runFeedback(mode) {
+  function runFeedback(mode, singleLineIdx, lineBtn) {
     clearKeyNotice(mode);
     var host = $('#fb-' + mode);
     var e0 = host && host.querySelector('.error-box');
     if (e0) e0.remove();
 
-    var btn = mode === 'write' ? $('#writeSaveBtn') : mode === 'phrase' ? $('#phraseSaveBtn') : $('#koenSaveBtn');
-    var lines = readMode(mode === 'koe' ? 'koe' : mode);
+    var isSingle = typeof singleLineIdx === 'number' && singleLineIdx >= 0 && singleLineIdx < 3;
+    var btn = isSingle && lineBtn ? lineBtn : (mode === 'write' ? $('#writeSaveBtn') : mode === 'phrase' ? $('#phraseSaveBtn') : $('#koenSaveBtn'));
+    var allLines = readMode(mode === 'koe' ? 'koe' : mode);
+    var lines = isSingle ? allLines.map(function (s, idx) { return idx === singleLineIdx ? s : ''; }) : allLines;
     var filled = lines.filter(function (s) { return s.trim(); });
-    if (!filled.length) { toast('세 줄 중 최소 한 줄은 써 주세요'); return; }
+    if (!filled.length) { toast(isSingle ? '해당 줄에 문장을 먼저 써 주세요' : '세 줄 중 최소 한 줄은 써 주세요'); return; }
 
     commitMode(mode);
     saveLocal();
@@ -867,7 +886,12 @@
     var key = getApiKey();
     if (key) payload.apiKey = key;
 
-    setBusy(btn, true);
+    if (isSingle && lineBtn) {
+      lineBtn.disabled = true;
+      lineBtn.textContent = '체크 중…';
+    } else {
+      setBusy(btn, true);
+    }
     fetch('/api/claude', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -875,7 +899,12 @@
     }).then(function (res) {
       return res.json().then(function (j) { return { ok: res.ok, status: res.status, body: j }; });
     }).then(function (r) {
-      setBusy(btn, false, mode === 'koe' ? 'Translate & Polish' : 'Save & Feedback');
+      if (isSingle && lineBtn) {
+        lineBtn.disabled = false;
+        lineBtn.textContent = '✨ 이 줄 체크';
+      } else {
+        setBusy(btn, false, mode === 'koe' ? 'Translate & Polish' : 'Save & Feedback');
+      }
       var j = r.body || {};
       if (j.needsApiKey) {
         if (j.invalidKey) showKeyField(true);
@@ -889,15 +918,43 @@
         host.insertAdjacentHTML('afterbegin', '<div class="error-box">피드백을 받지 못했습니다. ' + esc(j.detail || j.error || ('HTTP ' + r.status)) + ' — 잠시 뒤 다시 시도하거나 Copy Prompt로 Claude 앱에 붙여넣어 보세요.</div>');
         return;
       }
-      var fb = {
-        encouragement: j.encouragement || '',
-        corrections: Array.isArray(j.corrections) ? j.corrections : [],
-        ts: Date.now()
-      };
+      var newCorrs = Array.isArray(j.corrections) ? j.corrections : [];
+      var fb;
+      if (isSingle) {
+        var existingEntry = entryOf(view.date, false);
+        var existingFb = existingEntry && existingEntry.modes[mode] && existingEntry.modes[mode].feedback;
+        var merged = existingFb && Array.isArray(existingFb.corrections) ? existingFb.corrections.slice() : [];
+        newCorrs.forEach(function (nc) {
+          var targetNum = nc.lineNum || (singleLineIdx + 1);
+          var pos = -1;
+          for (var k = 0; k < merged.length; k++) {
+            if ((merged[k].lineNum || (k + 1)) === targetNum) { pos = k; break; }
+          }
+          if (pos >= 0) merged[pos] = nc;
+          else merged.push(nc);
+        });
+        merged.sort(function (a, b) { return (a.lineNum || 0) - (b.lineNum || 0); });
+        fb = {
+          encouragement: j.encouragement || (existingFb && existingFb.encouragement) || '',
+          corrections: merged,
+          ts: Date.now()
+        };
+      } else {
+        fb = {
+          encouragement: j.encouragement || '',
+          corrections: newCorrs,
+          ts: Date.now()
+        };
+      }
       applyFeedback(mode, fb, true);
       toast(view.retrieve ? '피드백 저장 — 노란 칸을 눌러 확인하세요' : '피드백을 저장했습니다');
     }).catch(function (err) {
-      setBusy(btn, false, mode === 'koe' ? 'Translate & Polish' : 'Save & Feedback');
+      if (isSingle && lineBtn) {
+        lineBtn.disabled = false;
+        lineBtn.textContent = '✨ 이 줄 체크';
+      } else {
+        setBusy(btn, false, mode === 'koe' ? 'Translate & Polish' : 'Save & Feedback');
+      }
       host.insertAdjacentHTML('afterbegin', '<div class="error-box">네트워크 오류로 피드백을 받지 못했습니다 (' + esc(String(err && err.message || err)) + '). 이 기기에는 저장해 두었습니다.</div>');
       saveLocal();
     });
@@ -1214,6 +1271,13 @@
         var stale = host && host.querySelector('.stale-note');
         if (stale) stale.remove();
         runFeedback(mode);
+      });
+    });
+
+    $$('[data-check-line]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var parts = btn.dataset.checkLine.split('|');
+        runFeedback(parts[0], Number(parts[1]), btn);
       });
     });
 
