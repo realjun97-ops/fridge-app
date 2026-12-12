@@ -486,7 +486,11 @@
     setSync('busy', '불러오는 중…');
     return cloudRead().then(function (remote) {
       if (remote) {
-        doc = mergeDocs(doc, remote);
+        if (remote._meta && remote._meta.clearedAt && remote._meta.clearedAt > (doc.updatedAt || 0)) {
+          doc = normalizeDoc(remote);
+        } else {
+          doc = mergeDocs(doc, remote);
+        }
         saveLocal();
         if (needsLock()) { applyLock(true); return; }
         if (doc._meta.name) registerSpace(currentUser, doc._meta.name, hasPin(doc));
