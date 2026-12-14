@@ -50,7 +50,7 @@ function clean(v, max = 600) {
 }
 
 function buildUserPrompt(payload) {
-  const mode = payload.mode === 'phrase' ? 'phrase' : payload.mode === 'koen' ? 'koen' : 'write'
+  const mode = payload.mode === 'phrase' ? 'phrase' : (payload.mode === 'koen' || payload.mode === 'koe') ? 'koen' : 'write'
   const parts = []
 
   if (mode === 'koen') {
@@ -96,7 +96,7 @@ function extractJson(text) {
 }
 
 function normalize(out, payload) {
-  const mode = payload.mode === 'koen' ? 'koen' : 'write'
+  const mode = (payload.mode === 'koen' || payload.mode === 'koe') ? 'koen' : 'write'
   const src = mode === 'koen'
     ? (Array.isArray(payload.koLines) ? payload.koLines : [])
     : (Array.isArray(payload.lines) ? payload.lines : [])
@@ -230,7 +230,7 @@ export default async function handler(req, res) {
     return
   }
 
-  const mode = payload.mode === 'koen' ? 'koen' : payload.mode === 'phrase' ? 'phrase' : 'write'
+  const mode = (payload.mode === 'koen' || payload.mode === 'koe') ? 'koen' : payload.mode === 'phrase' ? 'phrase' : 'write'
   const lines = Array.isArray(payload.lines) ? payload.lines.map((l) => clean(l, 400)) : []
   const koLines = Array.isArray(payload.koLines) ? payload.koLines.map((l) => clean(l, 400)) : []
   const filled = (mode === 'koen' ? koLines : lines).filter(Boolean)
