@@ -583,6 +583,11 @@
   // ---------------- HUD ----------------
   function currentPlayer() { return G && G.players ? G.players[G.turnIndex] : null; }
   function isHumanTurn() { const p = currentPlayer(); return !!(G && !G.over && p && p.isHuman && !p.bankrupt); }
+  async function waitNoModal() {
+    // 사람이 열어 둔 정보 창(주식·도감 등)이 있으면 닫을 때까지 AI 진행을 잠시 멈춘다
+    let guard = 0;
+    while (modalOpen && G && !G.over && guard < 800) { await sleep(150); guard++; }
+  }
 
   function updateHUD() {
     if (!G) {
@@ -839,6 +844,7 @@
     } else {
       showBanner(`🤖 ${p.name}(AI) 차례`, 1100);
       await sleep(480);
+      await waitNoModal();
       aiTurn(p);
     }
   }
@@ -881,6 +887,7 @@
     E.aiFreeActions(p);
     updateHUD();
     await sleep(380);
+    await waitNoModal();
     if (G.over) return;
     let dc = st.forcedDice ? 1 : E.aiDiceCount(p);
     const dice = E.rollDice(dc);
@@ -939,6 +946,8 @@
     } else {
       const res = E.aiApplyPrompt(p, prompt);
       updateHUD(); requestDraw();
+      await waitNoModal();
+      if (G.over) return;
       if (res) { sound(res.tone === 'bad' ? 'bad' : 'coin'); showResultModal(res, () => endPlayerTurn(p), 1300); }
       else endPlayerTurn(p);
     }
