@@ -1,5 +1,5 @@
 // DayLog — 100% on-device Daylio-style mood diary (PWA)
-import { MOOD_ORDER, MOOD_DEFAULT, blob, ICON, TILE, tile, withAlpha } from './icons.js';
+import { MOOD_ORDER, MOOD_DEFAULT, blob, ICON, TILE, tile, withAlpha, shade } from './icons.js';
 import * as St from './store.js';
 
 /* ============================================================
@@ -20,6 +20,7 @@ const ui = {
   confirm: null,
   annualYear: new Date().getFullYear(),
   goalEdit: null,
+  goalTab: null,
   toastT: null,
 };
 let INDEX = null;
@@ -587,6 +588,57 @@ function pageFooter(page) {
 }
 
 /* ---------------- 목표 ---------------- */
+function goalNote(g) {
+  return String((g && (g.note != null ? g.note : g.memo)) || '').trim();
+}
+
+const GOAL_PERIODS = ['daily', 'weekly', 'month', 'year'];
+const GOAL_PERIOD_LABEL = { daily: '일간', weekly: '주간', month: '월간', year: '연간' };
+const GOAL_TARGET_DEFAULT = { daily: 1, weekly: 1, month: 12, year: 100 };
+const GOAL_PLACEHOLDER = { daily: '예) 기도 매일 1회', weekly: '예) 골프 매주 1회', month: '예) 월간 러닝 12회', year: '예) 연간 독서 24권' };
+const GOAL_EMOJIS = ['🏃', '📖', '💪', '🎯', '🙏', '⛳', '🧘', '🥗', '💰', '✍️', '🚭', '☕'];
+const GOAL_COLORS = ['#1AB984', '#4CA7DC', '#F59626', '#ED3E4C', '#9B6BD3', '#F06292', '#F5B800', '#8D6E63'];
+
+function normGoalPeriod(g) {
+  return g && GOAL_PERIODS.includes(g.period) ? g.period : 'daily';
+}
+
+function goalPeriod(g) {
+  const now = new Date();
+  const y = Number(g && g.year);
+  const m = Number(g && g.month);
+  return {
+    year: y >= 1970 && y <= 2200 ? y : now.getFullYear(),
+    month: m >= 1 && m <= 12 ? m : now.getMonth() + 1,
+  };
+}
+
+function goalActiveTab() {
+  if (GOAL_PERIODS.includes(ui.goalTab)) return ui.goalTab;
+  const has = p => S.goals.some(g => normGoalPeriod(g) === p);
+  if (has('month')) return 'month';
+  if (has('year')) return 'year';
+  if (S.goals.length) return normGoalPeriod(S.goals[S.goals.length - 1]);
+  return 'month';
+}
+
+function goalPeriodText(g) {
+  const now = new Date();
+  const { year, month } = goalPeriod(g);
+  if (g.period === 'month') return (year === now.getFullYear() && month === now.getMonth() + 1) ? '이번 달' : `${year}년 ${month}월`;
+  if (g.period === 'year') return year === now.getFullYear() ? '올해' : `${year}년`;
+  return '';
+}
+
+function countGoalEntries(tagId, prefix) {
+  let n = 0;
+  for (const e of S.entries) {
+    if (!e.date.startsWith(prefix)) continue;
+    if ((e.activities || []).includes(tagId)) n++;
+  }
+  return n;
+}
+
 function goalStats(g) {
   const today = todayStr();
   const countOn = ds => {
@@ -595,6 +647,19 @@ function goalStats(g) {
     return es.filter(e => (e.activities || []).includes(g.tagId)).length;
   };
   const target = Math.max(1, Number(g.target) || 1);
+  const finish = (cur, extra) => {
+    const autoDone = cur >= target;
+    const done = g.completed === true || (autoDone && !g.autoDismissed);
+    return { cur, target, pct: Math.min(100, (cur / target) * 100), autoDone, done, completedAt: g.completed === true ? (Number(g.completedAt) || null) : null, ...extra };
+  };
+  if (g.period === 'month' || g.period === 'year') {
+    const { year, month } = goalPeriod(g);
+    const manual = !g.tagId;
+    let cur;
+    if (manual) cur = Math.max(0, Number(g.manual) || 0);
+    else cur = countGoalEntries(g.tagId, g.period === 'month' ? `${year}-${pad(month)}` : `${year}-`);
+    return finish(cur, { streak: 0, manual, unit: goalPeriodText(g) });
+  }
   if (g.period === 'weekly') {
     const now = parseYmd(today);
     const dow = (now.getDay() + 6) % 7; // Mon=0
@@ -610,7 +675,7 @@ function goalStats(g) {
       for (let i = 0; i < 7; i++) c += countOn(addDaysStr(base, i));
       if (c >= target) { streak++; base = addDaysStr(base, -7); } else break;
     }
-    return { cur, target, pct: Math.min(100, (cur / target) * 100), streak, unit: '이번 주' };
+    return finish(cur, { streak, unit: '이번 주' });
   }
   const cur = countOn(today);
   let streak = 0;
@@ -618,48 +683,142 @@ function goalStats(g) {
   for (let k = 0; k < 4000; k++) {
     if (countOn(d) >= target) { streak++; d = addDaysStr(d, -1); } else break;
   }
-  return { cur, target, pct: Math.min(100, (cur / target) * 100), streak, unit: '오늘' };
+  return finish(cur, { streak, unit: '오늘' });
 }
 
-function pageGoals() {
-  const tm = tagMap();
-  const ed = ui.goalEdit;
-  const tagOpts = `<option value="">전체 기록</option>` + S.groups.map(g => `<optgroup label="${esc(g.name)}">${g.tags.map(t => `<option value="${t.id}" ${ed && ed.tagId === t.id ? 'selected' : ''}>${esc(t.emoji || '')} ${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
-  const list = S.goals.length ? S.goals.map(g => {
-    const st = goalStats(g);
-    const t = g.tagId ? tm[g.tagId] : null;
-    const title = g.title || (t ? t.name : '기록하기');
-    return `<div class="goal-item">
-      <div class="goal-top">
-        <span class="goal-emoji">${t ? esc(t.emoji || '⭐') : '⭐'}</span>
-        <div style="flex:1;min-width:0"><div class="goal-name">${esc(title)}</div>
-        <div style="font-size:12.5px;color:var(--sub);font-weight:600">${g.period === 'weekly' ? '매주' : '매일'} ${g.target}회 · 연속 ${st.streak}${g.period === 'weekly' ? '주' : '일'}</div></div>
-        <div class="goal-actions">
-          <button class="icon-round" data-act="goal:edit" data-id="${g.id}" aria-label="수정">${ICON.edit}</button>
-          <button class="icon-round" data-act="goal:del" data-id="${g.id}" aria-label="삭제">${ICON.trash}</button>
-        </div>
+function goalTagOptions(selected, period) {
+  const long = period === 'month' || period === 'year';
+  const first = `<option value="" ${selected ? '' : 'selected'}>${long ? '직접 체크 (활동 연결 안 함)' : '전체 기록 (모든 기록 자동 집계)'}</option>`;
+  return first + S.groups.map(g => `<optgroup label="${esc(g.name)}">${g.tags.map(t => `<option value="${t.id}" ${selected === t.id ? 'selected' : ''}>${esc(t.emoji || '')} ${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+}
+
+function goalItem(g, tm) {
+  const st = goalStats(g);
+  const t = g.tagId ? tm[g.tagId] : null;
+  const title = g.title || (t ? t.name : '기록하기');
+  const p = normGoalPeriod(g);
+  const long = p === 'month' || p === 'year';
+  const emoji = g.emoji || (t && t.emoji) || '⭐';
+  const color = g.color || '#1AB984';
+  const note = goalNote(g);
+  const sub = long
+    ? `${GOAL_PERIOD_LABEL[p]} ${st.target}회 · ${t ? `${esc(t.name)} 자동 집계` : '수동 체크'}`
+    : `${p === 'weekly' ? '매주' : '매일'} ${st.target}회 · 연속 ${st.streak}${p === 'weekly' ? '주' : '일'}`;
+  const cd = st.completedAt ? new Date(st.completedAt) : null;
+  const doneDate = cd ? ` ${cd.getMonth() + 1}.${cd.getDate()}` : '';
+  const doneBadge = st.done ? `<span class="goal-done">${ICON.check}달성 완료${doneDate}</span>` : '';
+  const ctl = long && st.manual ? `<div class="goal-ctl">
+      <button class="goal-step" data-act="goal:dec" data-id="${g.id}" aria-label="1회 빼기" ${st.cur <= 0 ? 'disabled' : ''}>−1</button>
+      <button class="goal-step add" data-act="goal:inc" data-id="${g.id}" aria-label="1회 추가">+1</button>
+    </div>` : '';
+  const noteHTML = note
+    ? `<button class="goal-note" data-act="goal:note" data-id="${g.id}" aria-label="메모 수정"><span class="ic">${ICON.edit}</span><span class="goal-note-txt">${esc(note)}</span></button>`
+    : `<button class="goal-note empty" data-act="goal:note" data-id="${g.id}" aria-label="메모 추가"><span class="ic">${ICON.edit}</span>메모 추가</button>`;
+  return `<div class="goal-item ${st.done ? 'done' : ''}" data-goal="${g.id}">
+    <div class="goal-top">
+      <button class="goal-check ${st.done ? 'on' : ''}" data-act="goal:check" data-id="${g.id}" role="checkbox" aria-checked="${st.done ? 'true' : 'false'}" aria-label="${st.done ? '완료 체크 해제' : '완료 체크'}">${ICON.check}</button>
+      <span class="goal-emoji" style="background:${withAlpha(color, 0.16)}">${esc(emoji)}</span>
+      <div style="flex:1;min-width:0"><div class="goal-name">${esc(title)}</div>
+      <div class="goal-sub">${sub}</div></div>
+      <div class="goal-actions">
+        <button class="icon-round" data-act="goal:edit" data-id="${g.id}" aria-label="수정">${ICON.edit}</button>
+        <button class="icon-round" data-act="goal:del" data-id="${g.id}" aria-label="삭제">${ICON.trash}</button>
       </div>
-      <div class="goal-bar"><i style="width:${st.pct}%"></i></div>
-      <div class="goal-meta"><span>${st.unit} ${st.cur} / ${st.target}</span><span>${Math.round(st.pct)}%</span></div>
-    </div>`;
-  }).join('') : `<p class="card-sub" style="margin-top:10px">아직 목표가 없어요. 아래에서 첫 목표를 추가해 보세요.<br>예) "골프 매주 1회", "기도 매일 1회"</p>`;
-  return `${subHead('목표')}
-  <div class="card"><h2 class="card-title">내 목표</h2>${list}</div>
-  <div class="card">
+    </div>
+    <div class="goal-bar"><i style="width:${st.pct}%;background:linear-gradient(90deg, ${color}, ${shade(color, 18)})"></i></div>
+    <div class="goal-meta"><span>${st.unit} ${st.cur} / ${st.target}${long ? '회' : ''}</span><span class="goal-meta-r">${doneBadge}<span>${Math.round(st.pct)}%</span></span></div>
+    ${ctl}
+    ${noteHTML}
+  </div>`;
+}
+
+function goalForm(tab) {
+  const ed = ui.goalEdit;
+  const period = ed ? normGoalPeriod(ed) : tab;
+  const long = period === 'month' || period === 'year';
+  const now = new Date();
+  const per = goalPeriod(ed || {});
+  const yLo = Math.min(now.getFullYear() - 2, per.year);
+  const yHi = Math.max(now.getFullYear() + 3, per.year);
+  let yearOpts = '';
+  for (let y = yHi; y >= yLo; y--) yearOpts += `<option value="${y}" ${y === per.year ? 'selected' : ''}>${y}년</option>`;
+  let monthOpts = '';
+  for (let m = 1; m <= 12; m++) monthOpts += `<option value="${m}" ${m === per.month ? 'selected' : ''}>${m}월</option>`;
+  const selEmoji = (ed && ed.emoji) || '';
+  const selColor = ((ed && ed.color) || '#1AB984').toLowerCase();
+  return `<div class="card" id="goalForm">
     <h2 class="card-title">${ed ? '목표 수정' : '목표 추가'}</h2>
     <label class="form-label">목표 이름</label>
-    <input class="field" id="goalTitle" placeholder="예) 골프 연습하기" value="${ed ? esc(ed.title || '') : ''}">
+    <input class="field" id="goalTitle" placeholder="${GOAL_PLACEHOLDER[period]}" value="${ed ? esc(ed.title || '') : ''}">
     <label class="form-label">연결할 활동 (선택)</label>
-    <select class="field" id="goalTag">${tagOpts}</select>
+    <select class="field" id="goalTag">${goalTagOptions(ed ? ed.tagId || '' : '', period)}</select>
     <div style="display:flex;gap:8px;margin-top:12px">
-      <div style="flex:1"><label class="form-label">주기</label><select class="field" id="goalPeriod"><option value="daily" ${ed && ed.period === 'daily' ? 'selected' : ''}>매일</option><option value="weekly" ${ed && ed.period === 'weekly' ? 'selected' : ''}>매주</option></select></div>
-      <div style="flex:1"><label class="form-label">목표 횟수</label><input class="field" id="goalTarget" type="number" min="1" max="99" value="${ed ? ed.target : 1}"></div>
+      <div style="flex:1"><label class="form-label" style="margin-top:0">기간</label><select class="field" id="goalPeriod" data-change="goal-period">${GOAL_PERIODS.map(p => `<option value="${p}" ${p === period ? 'selected' : ''}>${GOAL_PERIOD_LABEL[p]}</option>`).join('')}</select></div>
+      <div style="flex:1"><label class="form-label" style="margin-top:0">목표 횟수</label><input class="field" id="goalTarget" type="number" inputmode="numeric" min="1" max="9999" value="${ed ? ed.target : GOAL_TARGET_DEFAULT[period]}" data-def="${GOAL_TARGET_DEFAULT[period]}"></div>
     </div>
+    <div id="goalWhen" class="${long ? '' : 'hidden'}">
+      <div style="display:flex;gap:8px">
+        <div style="flex:1"><label class="form-label">대상 연도</label><select class="field" id="goalYear">${yearOpts}</select></div>
+        <div style="flex:1" id="goalMonthWrap" class="${period === 'month' ? '' : 'hidden'}"><label class="form-label">대상 월</label><select class="field" id="goalMonth">${monthOpts}</select></div>
+      </div>
+    </div>
+    <label class="form-label">아이콘</label>
+    <div class="goal-emoji-pick">
+      <label class="gemoji auto"><input type="radio" name="goalEmoji" value="" ${selEmoji ? '' : 'checked'}><span>자동</span></label>
+      ${GOAL_EMOJIS.map(e => `<label class="gemoji"><input type="radio" name="goalEmoji" value="${e}" ${selEmoji === e ? 'checked' : ''}><span>${e}</span></label>`).join('')}
+    </div>
+    <label class="form-label">색상</label>
+    <div class="goal-color-pick">
+      ${GOAL_COLORS.map(c => `<label class="gcolor"><input type="radio" name="goalColor" value="${c}" ${selColor === c.toLowerCase() ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}
+    </div>
+    <label class="form-label">간단 메모 (선택)</label>
+    <textarea class="field" id="goalNote" placeholder="예) 주 3회는 저녁 러닝으로 채우기" style="min-height:70px">${ed ? esc(goalNote(ed)) : ''}</textarea>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn ${ed ? '' : 'block'}" data-act="goal:save" style="${ed ? 'flex:1' : ''}">${ed ? '수정 저장' : '목표 추가'}</button>
       ${ed ? `<button class="btn gray" data-act="goal:cancel">취소</button>` : ''}
     </div>
   </div>`;
+}
+
+function pageGoals() {
+  const tm = tagMap();
+  const tab = goalActiveTab();
+  ui.goalTab = tab;
+  const tabs = GOAL_PERIODS.map(p => {
+    const n = S.goals.filter(g => normGoalPeriod(g) === p).length;
+    return `<button class="goal-tab ${tab === p ? 'active' : ''}" role="tab" aria-selected="${tab === p ? 'true' : 'false'}" data-act="goal:tab" data-tab="${p}">${GOAL_PERIOD_LABEL[p]}${n ? `<i>${n}</i>` : ''}</button>`;
+  }).join('');
+  const items = S.goals.filter(g => normGoalPeriod(g) === tab);
+  const emptyMsg = {
+    daily: '아직 일간 목표가 없어요. 아래에서 첫 일간 목표를 추가해 보세요.<br>예) "기도 매일 1회"',
+    weekly: '아직 주간 목표가 없어요. 아래에서 첫 주간 목표를 추가해 보세요.<br>예) "골프 매주 1회"',
+    month: '아직 월간 목표가 없어요. 아래에서 첫 월간 목표를 추가해 보세요.<br>예) "월간 러닝 12회", "월간 독서 2권"',
+    year: '아직 연간 목표가 없어요. 아래에서 첫 연간 목표를 추가해 보세요.<br>예) "연간 독서 24권", "연간 골프 30회"',
+  }[tab];
+  const list = items.length ? items.map(g => goalItem(g, tm)).join('') : `<p class="card-sub" style="margin-top:10px">${emptyMsg}</p>`;
+  return `${subHead('목표')}
+  <div class="goal-tabs" role="tablist">${tabs}</div>
+  <div class="card"><h2 class="card-title">내 목표 <span class="goal-count">${GOAL_PERIOD_LABEL[tab]} ${items.length}</span></h2>${list}</div>
+  ${goalForm(tab)}`;
+}
+
+function syncGoalPeriod(sel) {
+  const p = sel.value;
+  const long = p === 'month' || p === 'year';
+  const first = document.querySelector('#goalTag option[value=""]');
+  if (first) first.textContent = long ? '직접 체크 (활동 연결 안 함)' : '전체 기록 (모든 기록 자동 집계)';
+  const when = document.getElementById('goalWhen');
+  if (when) when.classList.toggle('hidden', !long);
+  const mw = document.getElementById('goalMonthWrap');
+  if (mw) mw.classList.toggle('hidden', p !== 'month');
+  const titleEl = document.getElementById('goalTitle');
+  if (titleEl && !ui.goalEdit) titleEl.placeholder = GOAL_PLACEHOLDER[p] || '';
+  const t = document.getElementById('goalTarget');
+  if (t) {
+    const prevDef = String(t.dataset.def || '1');
+    if (!t.value || t.value === prevDef) t.value = GOAL_TARGET_DEFAULT[p];
+    t.dataset.def = GOAL_TARGET_DEFAULT[p];
+  }
 }
 
 /* ---------------- 주간 보고서 ---------------- */
@@ -830,7 +989,7 @@ function achievements() {
   const tc = new Set();
   for (const e of S.entries) for (const id of (e.activities || [])) tc.add(id);
   const photosCount = allPhotos().length;
-  const goalsDone = S.goals.filter(g => goalStats(g).streak >= 1).length;
+  const goalsDone = S.goals.filter(g => goalStats(g).done).length;
   const importantCount = S.entries.filter(e => e.starred).length + S.anniversaries.length;
   return [
     { id: 'first', n: '첫 기록', d: '첫 기록 남기기', ico: '🎉', on: S.entries.length >= 1 },
@@ -1212,6 +1371,25 @@ function modalHTML() {
       </div>
     </div></div>`;
   }
+  if (m.type === 'goalnote') {
+    const g = S.goals.find(x => x.id === m.id);
+    if (!g) return '';
+    const p = normGoalPeriod(g);
+    const t = g.tagId ? tagMap()[g.tagId] : null;
+    const title = g.title || (t ? t.name : '목표');
+    return `<div class="modal-back" data-act="modal:backdrop"><div class="sheet">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><div class="sheet-title">목표 메모</div><button class="ghost-icon-btn" data-act="modal:close">${ICON.close}</button></div>
+      <div class="sheet-body">
+        <p class="card-sub" style="margin:0 0 8px">${esc(title)} · ${GOAL_PERIOD_LABEL[p]}</p>
+        <textarea class="field" id="goalNoteQuick" placeholder="이 목표에 대한 짧은 메모를 남겨 보세요" style="min-height:110px">${esc(goalNote(g))}</textarea>
+        <div class="btn-row" style="margin-top:12px">
+          <button class="btn gray" style="flex:1" data-act="goal:note-cancel">취소</button>
+          <button class="btn" style="flex:1" data-act="goal:note-save" data-id="${g.id}">메모 저장</button>
+        </div>
+      </div>
+    </div></div>`;
+  }
   if (m.type === 'lightbox') {
     let ids = [], idx = m.idx || 0, cap = '';
     if (m.kind === 'gallery') {
@@ -1462,20 +1640,105 @@ document.addEventListener('click', async (e) => {
     case 'ed:save': saveEditor(); break;
 
     /* goals */
+    case 'goal:tab': {
+      ui.goalEdit = null;
+      ui.goalTab = d.tab;
+      render();
+      window.scrollTo(0, 0);
+      break;
+    }
     case 'goal:save': {
       const title = (document.getElementById('goalTitle') || {}).value || '';
       const tagId = (document.getElementById('goalTag') || {}).value || '';
       const period = (document.getElementById('goalPeriod') || {}).value || 'daily';
-      const target = Math.max(1, parseInt((document.getElementById('goalTarget') || {}).value || '1', 10) || 1);
+      const target = Math.max(1, Math.min(9999, parseInt((document.getElementById('goalTarget') || {}).value || '1', 10) || 1));
       if (!title.trim() && !tagId) { toast('목표 이름을 입력하거나 활동을 선택해 주세요'); break; }
-      if (ui.goalEdit) { Object.assign(ui.goalEdit, { title: title.trim(), tagId, period, target }); ui.goalEdit = null; }
-      else S.goals.push({ id: St.uid(), title: title.trim(), tagId, period, target, createdAt: Date.now() });
+      const nowD = new Date();
+      const patch = { title: title.trim(), tagId, period, target };
+      if (period === 'month' || period === 'year') {
+        patch.year = Math.max(1970, Math.min(2200, parseInt((document.getElementById('goalYear') || {}).value || '', 10) || nowD.getFullYear()));
+        if (period === 'month') patch.month = Math.max(1, Math.min(12, parseInt((document.getElementById('goalMonth') || {}).value || '', 10) || (nowD.getMonth() + 1)));
+      }
+      const emojiEl = document.querySelector('input[name="goalEmoji"]:checked');
+      const colorEl = document.querySelector('input[name="goalColor"]:checked');
+      patch.emoji = emojiEl ? emojiEl.value : '';
+      patch.color = colorEl ? colorEl.value : '#1AB984';
+      patch.note = ((document.getElementById('goalNote') || {}).value || '').trim();
+      if (ui.goalEdit) {
+        Object.assign(ui.goalEdit, patch);
+        if (ui.goalEdit.completed == null) ui.goalEdit.completed = false;
+        if (ui.goalEdit.completedAt == null) ui.goalEdit.completedAt = null;
+        if (ui.goalEdit.autoDismissed == null) ui.goalEdit.autoDismissed = false;
+        if (ui.goalEdit.manual == null) ui.goalEdit.manual = 0;
+        ui.goalEdit = null;
+      } else {
+        S.goals.push({ id: St.uid(), ...patch, manual: 0, completed: false, completedAt: null, autoDismissed: false, createdAt: Date.now() });
+      }
+      ui.goalTab = period;
       saveS(); render(); toast('목표를 저장했어요');
       break;
     }
-    case 'goal:edit': { const g = S.goals.find(x => x.id === d.id); if (g) { ui.goalEdit = g; render(); window.scrollTo(0, document.body.scrollHeight); } break; }
+    case 'goal:edit': {
+      const g = S.goals.find(x => x.id === d.id);
+      if (g) { ui.goalEdit = g; ui.goalTab = normGoalPeriod(g); render(); window.scrollTo(0, document.body.scrollHeight); }
+      break;
+    }
     case 'goal:cancel': ui.goalEdit = null; render(); break;
     case 'goal:del': ui.confirm = { title: '목표 삭제', msg: '이 목표를 삭제할까요?', okText: '삭제', danger: true, onOk: () => { S.goals = S.goals.filter(x => x.id !== d.id); saveS(); ui.confirm = null; render(); } }; renderModal(); break;
+    case 'goal:check': {
+      const g = S.goals.find(x => x.id === d.id);
+      if (!g) break;
+      const st = goalStats(g);
+      if (st.done) {
+        g.completed = false; g.completedAt = null;
+        if (st.autoDone) g.autoDismissed = true;
+        toast('완료 체크를 풀었어요');
+      } else {
+        g.completed = true; g.completedAt = Date.now(); g.autoDismissed = false;
+        toast('목표 달성! 🎉');
+      }
+      saveS(); render();
+      break;
+    }
+    case 'goal:inc':
+    case 'goal:dec': {
+      const g = S.goals.find(x => x.id === d.id);
+      if (!g) break;
+      const gp = normGoalPeriod(g);
+      if (gp !== 'month' && gp !== 'year') break;
+      if (g.tagId) break;
+      const before = Math.max(0, Number(g.manual) || 0);
+      const after = act === 'goal:inc' ? before + 1 : Math.max(0, before - 1);
+      if (after === before) break;
+      const wasDone = goalStats(g).done;
+      g.manual = after;
+      g.autoDismissed = false;
+      saveS(); render();
+      const st = goalStats(g);
+      if (act === 'goal:inc') toast(!wasDone && st.done ? '목표 달성! 🎉' : `+1 · ${after} / ${st.target}`);
+      else toast(`되돌렸어요 · ${after} / ${st.target}`);
+      break;
+    }
+    case 'goal:note': {
+      const g = S.goals.find(x => x.id === d.id);
+      if (!g) break;
+      ui.modal = { type: 'goalnote', id: g.id };
+      renderModal();
+      setTimeout(() => { const ta = document.getElementById('goalNoteQuick'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 60);
+      break;
+    }
+    case 'goal:note-save': {
+      const g = S.goals.find(x => x.id === d.id);
+      if (!g) break;
+      const ta = document.getElementById('goalNoteQuick');
+      g.note = ta ? ta.value.trim() : '';
+      saveS();
+      ui.modal = null;
+      render();
+      toast(g.note ? '메모를 저장했어요' : '메모를 지웠어요');
+      break;
+    }
+    case 'goal:note-cancel': ui.modal = null; renderModal(); break;
 
     /* annual */
     case 'annual:year': ui.annualYear += Number(d.d); render(); break;
@@ -1617,6 +1880,7 @@ document.addEventListener('change', async (e) => {
   else if (k === 'ed-time' && ui.editor) ui.editor.time = el.value;
   else if (k === 'photo') { await handlePhotoFiles(el.files); el.value = ''; }
   else if (k === 'import') { await handleImport(el.files[0]); el.value = ''; }
+  else if (k === 'goal-period') { syncGoalPeriod(el); }
   if (el.dataset.act === 'act:gname') {
     const g = S.groups.find(x => x.id === el.dataset.gid);
     if (g) { g.name = el.value.trim() || g.name; saveS(); }

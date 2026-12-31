@@ -1,5 +1,5 @@
 // DayLog service worker — offline shell cache (static assets only)
-const CACHE = 'daylog-v3';
+const CACHE = 'daylog-v4';
 const SHELL = [
   './',
   './index.html',
