@@ -266,7 +266,7 @@
   async function ensureGeo() {
     if (state.mapShapes) return state.mapShapes;
     if (!state.geo) {
-      const r = await fetch('data/korea_provinces.geojson');
+      const r = await fetch((window.REP_STATIC ? window.REP_STATIC.base : '') + 'data/korea_provinces.geojson');
       state.geo = await r.json();
     }
     return buildMap(state.geo);
