@@ -368,7 +368,7 @@
     if (rel === '/briefing' && method === 'GET') return loadJson('briefing.json');
     if (rel === '/version' && method === 'GET') {
       return Promise.resolve({
-        version: '1.0.0', badge: BADGE, static_bundle: true,
+        version: '2.0.0', badge: BADGE, static_bundle: true,
         endpoints: ['/api/health', '/api/overview', '/api/regions', '/api/region/{lawd_cd}', '/api/region/{lawd_cd}/leading',
           '/api/pins', '/api/compare', '/api/asking/calc', '/api/asking/history', '/api/briefing'],
       });

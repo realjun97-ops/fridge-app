@@ -1,9 +1,9 @@
-/* Real Estate Pulse KR — 정적 웹 버전 내보내기 (PDF 인쇄 리포트 · Excel 4시트)
+/* Real Estate Pulse KR — 정적 웹 버전 내보내기 (PDF 인쇄 리포트 · Excel 5시트)
  *
- * 로컬 PC 버전은 FastAPI 백엔드(reportlab·openpyxl)가 2쪽 PDF·4시트 XLSX 를 만들지만,
+ * 로컬 PC 버전은 FastAPI 백엔드(reportlab·openpyxl)가 3쪽 PDF·5시트 XLSX 를 만들지만,
  * 정적 웹 버전에는 서버가 없으므로 같은 정적 JSON 데이터로 브라우저에서 직접 만든다.
- *   · PDF  : A4 가로 2쪽 인쇄용 리포트를 새 창에 그리고 인쇄 대화상자(인쇄/PDF 저장)를 연다.
- *   · Excel: 4개 시트(지역요약·월별추이·공급파이프라인·리스크·분양) XLSX 를 클라이언트에서 생성해 내려받는다.
+ *   · PDF  : A4 가로 3쪽 인쇄용 리포트를 새 창에 그리고 인쇄 대화상자(인쇄/PDF 저장)를 연다.
+ *   · Excel: 5개 시트(지역요약·월별추이·공급파이프라인·리스크·분양·신규분양_사업개요) XLSX 를 클라이언트에서 생성해 내려받는다.
  * 모든 수치는 [시연·테스트용 샘플 데이터 · 실제 시세 아님].
  */
 (function () {
@@ -36,14 +36,14 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // ① PDF — A4 가로 2쪽 인쇄용 리포트
+  // ① PDF — A4 가로 3쪽 인쇄용 리포트
   // ═══════════════════════════════════════════════════════════
   function pdf(code) {
     // 팝업 차단을 피하려고 클릭 직후 동기적으로 창을 연다.
     var w = window.open('about:blank', '_blank');
     if (!w) { showToast('새 창이 차단되었습니다. 브라우저의 팝업 허용 후 다시 눌러 주세요.', true); return; }
     try { w.document.write('<p style="font-family:sans-serif;padding:20px">리포트를 만드는 중…</p>'); } catch (e) { /* ignore */ }
-    showToast('2쪽 PDF 리포트를 만드는 중…');
+    showToast('3쪽 PDF 리포트를 만드는 중…');
 
     Promise.all([
       getJson('/api/region/' + encodeURIComponent(code) + '?months=24'),
@@ -69,10 +69,34 @@
     var flags = (d.flags || []).map(function (f) {
       return '<tr><td>' + (f.level === 'warn' ? '주의' : '양호') + '</td><td>' + esc(f.title) + '</td><td>' + esc(f.detail) + '</td></tr>';
     }).join('') || '<tr><td colspan="3">플래그 없음</td></tr>';
-    var presales = (d.presales || []).map(function (p) {
-      return '<tr><td>' + esc(p.complex_name) + '</td><td>' + esc(String(p.house_ty || '')) + '</td><td>' + esc(p.move_in_ym || '-') + '</td><td>' +
-        nf(p.pyeong_price_supply) + '</td><td>' + nf(p.pyeong_price_exclu_ref) + '</td><td>' + (p.rank1_rate != null ? nf(p.rank1_rate, 1) + ':1' : '-') + '</td></tr>';
-    }).join('') || '<tr><td colspan="6">분양 공고 데이터가 없습니다.</td></tr>';
+    var plist = d.presale_list || d.presales || [];
+    var psm = d.presale_summary || {};
+    var presales = plist.map(function (p) {
+      return '<tr><td>' + esc(p.complex_name) + '</td><td>' + esc(p.project_status || '-') + '</td><td>' + esc(p.asset_type || '-') + '</td><td>' +
+        nf(p.sale_households) + '</td><td>' + nf(p.pyeong_price_supply) + '</td><td>' + nf(p.pyeong_price_exclu_ref) + '</td><td>' +
+        (p.rank1_rate != null ? nf(p.rank1_rate, 2) + ':1' : '-') + '</td><td>' +
+        ((p.cut_low != null ? p.cut_low : '-') + ' / ' + nf(p.cut_avg, 1)) + '</td><td>' +
+        (p.move_in_ym ? String(p.move_in_ym).slice(0, 4) + '-' + String(p.move_in_ym).slice(4, 6) : '-') + '</td><td>' +
+        nf(p.safety_margin_pct, 1) + '%</td></tr>';
+    }).join('') || '<tr><td colspan="10">신규 분양단지 데이터가 없습니다.</td></tr>';
+    var presaleSummary = '<div class="muted">신규 분양단지 <b>' + nf(psm.count) + '곳</b> (청약접수 ' + nf(psm.open_count) + ' · 분양예정 ' + nf(psm.upcoming_count) + ' · 마감 ' + nf(psm.closed_count) + ') · 평균 공급 평당가 <b>' +
+      nf(psm.avg_supply_pyeong) + '만원/평</b> → 전용 환산 ' + nf(psm.avg_exclu_converted) + '만원/평 · 평균 안전마진 <b>' + nf(psm.avg_safety_margin_pct, 1) + '%</b> · 모집 ' + nf(psm.sale_households) + '세대</div>';
+    var presaleOverview = plist.map(function (p) {
+      var ov = p.business_overview || {};
+      var sch = ov.schedule || {};
+      return '<h2>' + esc(p.complex_name) + ' <span style="font-size:9px;font-weight:600;color:#64748B">' + esc(p.project_status || '') + ' · ' + esc(p.asset_type || '') + ' · ' + esc(p.pblanc_no || '') + '</span></h2>' +
+        '<table class="t"><tbody>' +
+        '<tr><th style="width:14%">대지위치</th><td colspan="3">' + esc(p.location_text || ov.location_text || '-') + '</td></tr>' +
+        '<tr><th>사업주체 (시행사/신탁사)</th><td>' + esc(p.developer || '-') + '</td><th>시공사</th><td>' + esc(p.contractor || '-') + '</td></tr>' +
+        '<tr><th>건축규모</th><td>' + esc(p.floors_text || ov.floors_text || '-') + '</td><th>대지면적 / 연면적</th><td>' + nf(p.site_area_m2) + '㎡ / ' + nf(p.gross_area_m2) + '㎡</td></tr>' +
+        '<tr><th>건폐율 / 용적률</th><td>' + nf(p.bcr_pct, 1) + '% / ' + nf(p.far_pct, 1) + '%</td><th>총 세대수 / 분양 세대수</th><td>' + nf(p.total_households) + '세대 / ' + nf(p.sale_households) + '세대</td></tr>' +
+        '<tr><th>주차대수</th><td>' + nf(p.parking_total) + '대 (세대당 ' + nf(p.parking_per_hh, 2) + '대)</td><th>주택형 (전용면적 구성)</th><td>' + esc(p.unit_mix || ov.unit_mix || '-') + '</td></tr>' +
+        '<tr><th>분양가</th><td>공급 ' + nf(p.pyeong_price_supply) + '만원/평 → 전용 환산 ' + nf(p.pyeong_price_exclu_ref) + '만원/평 (전용률 ' + nf((p.exclu_ratio || 0) * 100, 1) + '%)</td><th>안전마진 / 대표 주택형 분양가</th><td>' + nf(p.safety_margin_pct, 1) + '% · ' + nf(p.total_price) + '만원 (' + esc(p.house_ty || '') + ')</td></tr>' +
+        '<tr><th>청약 경쟁률 / 당첨 가점</th><td>1순위 ' + (p.rank1_rate != null ? nf(p.rank1_rate, 2) + ':1' : '-') + ' · 누적 ' + (p.cmlt_rate != null ? nf(p.cmlt_rate, 2) + ':1' : '-') + '</td><td>최저 ' + (p.cut_low != null ? p.cut_low : '-') + ' / 평균 ' + nf(p.cut_avg, 1) + ' / 최고 ' + (p.cut_high != null ? p.cut_high : '-') + '점</td></tr>' +
+        '<tr><th>분양·청약 일정</th><td colspan="3">모집공고 ' + esc(p.announce_date || '-') + ' · 접수 ' + esc(p.apply_start_dt || '-') + ' ~ ' + esc(p.apply_end_dt || '-') + ' · 당첨발표 ' + esc(p.winner_date || '-') + ' · 계약 ' + esc(p.contract_start_dt || '-') + ' ~ ' + esc(p.contract_end_dt || '-') + ' · 입주예정 ' + (p.move_in_ym ? String(p.move_in_ym).slice(0, 4) + '-' + String(p.move_in_ym).slice(4, 6) : '-') + '</td></tr>' +
+        '<tr><th>전매제한 / 재당첨제한</th><td>' + esc(p.pre_sale_limit || '-') + ' / ' + esc(p.re_win_limit || '-') + '</td><th>실거주 의무</th><td>' + esc(p.residence_obligation || '-') + '</td></tr>' +
+        '</tbody></table>';
+    }).join('') || '<div class="muted">신규 분양단지 데이터가 없습니다.</div>';
     var supply = sa.map(function (a) {
       return '<tr><td>' + a.year + (a.is_plan ? 'E' : '') + '</td><td>' + nf(a.move_in) + '</td><td>' + nf(a.demand) + '</td><td>' +
         (a.ratio_pct != null ? nf(a.ratio_pct, 1) + '%' : '-') + '</td><td>' + esc(a.verdict) + '</td></tr>';
@@ -116,8 +140,8 @@
       '.flag-warn{color:#B91C1C;font-weight:700}.flag-ok{color:#15803D;font-weight:700}' +
       '</style></head><body>' +
       '<div class="page">' +
-      '<div class="hd"><div><h1>Real Estate Pulse KR — ' + esc(d.full_name) + ' 동향 리포트</h1><div class="muted">전국 부동산 동향·사업성 조사 · 시·군·구 상세 분석 (심의 첨부용 2쪽) · v1.0 · lawd_cd ' + esc(d.lawd_cd) + '</div></div>' +
-      '<div style="text-align:right"><span class="badge">' + BADGE + '</span><div class="muted">기준 ' + esc(d.as_of) + ' · 1/2쪽</div></div></div>' +
+      '<div class="hd"><div><h1>Real Estate Pulse KR — ' + esc(d.full_name) + ' 동향 리포트</h1><div class="muted">전국 부동산 동향·사업성 조사 · 시·군·구 상세 분석 (심의 첨부용 3쪽) · v1.0 · lawd_cd ' + esc(d.lawd_cd) + '</div></div>' +
+      '<div style="text-align:right"><span class="badge">' + BADGE + '</span><div class="muted">기준 ' + esc(d.as_of) + ' · 1/3쪽</div></div></div>' +
       '<div class="kpi">' +
       '<div><span>시장온도</span><b>' + nf(k.market_temp, 1) + '/100</b><span>' + esc(k.risk_label) + ' · 플래그 ' + d.risk.count + '건</span></div>' +
       '<div><span>매매 전용 평당가(중위)</span><b>' + nf(k.median_pyeong_exclu) + '</b><span>만원/평 · 평균 ' + nf(k.avg_pyeong_exclu) + '</span></div>' +
@@ -141,20 +165,27 @@
       '</div>' +
 
       '<div class="page">' +
-      '<div class="hd"><div><h1>' + esc(d.full_name) + ' — 24개월 추이 · 최근 분양</h1><div class="muted">전용 평당가(만원/평) · 입주물량(세대) · 인구/가구 · 미분양(호)</div></div>' +
-      '<div style="text-align:right"><span class="badge">' + BADGE + '</span><div class="muted">기준 ' + esc(d.as_of) + ' · 2/2쪽</div></div></div>' +
+      '<div class="hd"><div><h1>' + esc(d.full_name) + ' — 24개월 추이 · 신규 분양단지</h1><div class="muted">전용 평당가(만원/평) · 입주물량(세대) · 인구/가구 · 미분양(호)</div></div>' +
+      '<div style="text-align:right"><span class="badge">' + BADGE + '</span><div class="muted">기준 ' + esc(d.as_of) + ' · 2/3쪽</div></div></div>' +
       '<div class="two"><div>' + seriesTable(s.slice(0, half)) + '</div><div>' + seriesTable(s.slice(half)) + '</div></div>' +
-      '<h2>최근 분양(청약홈 연계 예정) 단지</h2>' +
-      '<table class="t"><thead><tr><th>단지명</th><th>주택형</th><th>입주예정</th><th>공급 평당가</th><th>전용 환산</th><th>경쟁률</th></tr></thead><tbody>' + presales + '</tbody></table>' +
-      '<div class="muted" style="margin-top:6px">출처: Real Estate Pulse KR v1.0 정적 배포판(/real-estate-pulse/) · ' + esc(d.badge || BADGE) + '</div>' +
+      '<h2>신규 분양단지 (사업개요 포함 · 샘플)</h2>' +
+      presaleSummary +
+      '<table class="t"><thead><tr><th>단지명</th><th>상태</th><th>자산유형</th><th>모집세대</th><th>공급 평당가</th><th>전용 환산</th><th>경쟁률</th><th>가점(최저/평균)</th><th>입주예정</th><th>안전마진</th></tr></thead><tbody>' + presales + '</tbody></table>' +
+      '<div class="muted" style="margin-top:6px">출처: Real Estate Pulse KR v2.0 정적 배포판(/real-estate-pulse/) · ' + esc(d.badge || BADGE) + '</div>' +
+      '</div>' +
+      '<div class="page">' +
+      '<div class="hd"><div><h1>' + esc(d.full_name) + ' — 신규 분양단지 사업개요</h1><div class="muted">[시연·테스트용 샘플 데이터 · 실제 분양공고 아님] · 사업개요는 모두 가상 샘플입니다.</div></div>' +
+      '<div style="text-align:right"><span class="badge">[시연·테스트용 샘플 데이터 · 실제 분양공고 아님]</span><div class="muted">기준 ' + esc(d.as_of) + ' · 3/3쪽</div></div></div>' +
+      presaleOverview +
+      '<div class="muted" style="margin-top:6px">※ 모든 단지명·위치·사업주체·시공사·규모·규제·일정은 시연·테스트용 가상 샘플이며 실제 분양공고와 무관합니다. · ' + esc(d.badge || BADGE) + '</div>' +
       '</div></body></html>';
   }
 
   // ═══════════════════════════════════════════════════════════
-  // ② Excel — 4시트 XLSX 를 브라우저에서 직접 생성 (외부 라이브러리 없음)
+  // ② Excel — 5시트 XLSX 를 브라우저에서 직접 생성 (외부 라이브러리 없음)
   // ═══════════════════════════════════════════════════════════
   function excel(code) {
-    showToast('Excel(4시트) 파일을 만드는 중…');
+    showToast('Excel(5시트) 파일을 만드는 중…');
     Promise.all([
       getJson('/api/region/' + encodeURIComponent(code) + '?months=24'),
       getJson('/api/region/' + encodeURIComponent(code) + '/leading').catch(function () { return null; }),
@@ -168,7 +199,7 @@
       a.href = url; a.download = fname;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-      showToast('Excel(4시트) 내려받기 시작 — ' + fname + ' (샘플 데이터)');
+      showToast('Excel(5시트) 내려받기 시작 — ' + fname + ' (샘플 데이터)');
     }).catch(function (e) { showToast('Excel 생성 실패: ' + e.message, true); });
   }
 
@@ -198,6 +229,9 @@
       { r: ['신규 분양가 (공급 평당가)', k.presale_supply_pyeong, '만원/평'] },
       { r: ['신규 분양가 (전용 환산)', k.presale_exclu_converted, '만원/평 · 전용률 ' + nf((k.exclu_ratio || 0.75) * 100, 1) + '%'] },
       { r: ['안전마진', k.safety_margin_pct, '%'] },
+      { r: ['신규 분양단지 수', k.presale_count, '곳 (청약접수 ' + (k.presale_open_count || 0) + ' · 분양예정 ' + (k.presale_upcoming_count || 0) + ' · 마감 ' + (k.presale_closed_count || 0) + ')'] },
+      { r: ['신규 분양 평균 공급 평당가', k.presale_avg_supply_pyeong, '만원/평'] },
+      { r: ['신규 분양 평균 안전마진', k.presale_avg_safety_margin_pct, '%'] },
       { r: ['3개월 가격 변동', k.chg_3m_pct, '%'] },
       { r: ['1년 가격 변동', k.chg_1y_pct, '%'] },
     ];
@@ -215,9 +249,9 @@
     var s4 = [{ r: ['구분', '코드', '제목', '상세'], bold: true }];
     (d.flags || []).forEach(function (f) { s4.push({ r: [f.level === 'warn' ? '주의' : '양호', f.code, f.title, f.detail] }); });
     s4.push([]);
-    s4.push({ r: ['최근 분양 단지', '주택형', '입주예정', '공급 평당가', '전용 환산', '경쟁률', '공고일'], bold: true });
-    (d.presales || []).forEach(function (p) {
-      s4.push({ r: [p.complex_name, String(p.house_ty || ''), p.move_in_ym, p.pyeong_price_supply, p.pyeong_price_exclu_ref, p.rank1_rate, p.announce_date] });
+    s4.push({ r: ['신규 분양단지 (샘플)', '상태', '자산유형', '모집세대', '공급 평당가', '전용 환산', '경쟁률', '당첨(최저/평균)', '입주예정', '안전마진(%)'], bold: true });
+    (d.presale_list || d.presales || []).forEach(function (p) {
+      s4.push({ r: [p.complex_name, p.project_status, p.asset_type, p.sale_households, p.pyeong_price_supply, p.pyeong_price_exclu_ref, p.rank1_rate, (p.cut_low != null ? p.cut_low : '') + '/' + (p.cut_avg != null ? p.cut_avg : ''), p.move_in_ym, p.safety_margin_pct] });
     });
     s4.push([]);
     s4.push({ r: ['리딩 아파트 TOP 3', '전용면적(㎡)', '전용 평당가(중위)', '84㎡ 환산(억)', '지역 중위 대비(%)', '거래(12M)'], bold: true });
@@ -226,11 +260,25 @@
         s4.push({ r: [c.complex_name, c.rep_exclu_area, c.median_pyeong_exclu, c.h84_eok, c.gap_to_region_pct, c.trade_count_12m] });
       });
     }
+    // ⑤ 신규분양 사업개요
+    var s5 = [{ r: ['Real Estate Pulse KR — ' + d.full_name + ' 신규 분양단지 사업개요 (샘플)', BADGE], bold: true },
+      { r: ['단지명', '자산유형', '상태', '대지위치', '사업주체(시행사/신탁사)', '시공사', '건축규모', '대지면적(㎡)', '연면적(㎡)', '건폐율(%)', '용적률(%)',
+            '총 세대수', '분양 세대수', '주차대수', '세대당 주차', '주택형(전용면적 구성)', '공급 평당가(만원/평)', '전용 환산(만원/평)', '전용률(%)',
+            '1순위 경쟁률', '당첨 최저(점)', '당첨 평균(점)', '당첨 최고(점)', '입주예정', '모집공고', '접수 시작', '접수 종료', '당첨발표', '계약 시작', '계약 종료',
+            '전매제한', '재당첨제한', '실거주 의무', '주변 시세 평균(만원/평)', '안전마진(%)', '공고번호(샘플)'], bold: true }];
+    (d.presale_list || d.presales || []).forEach(function (p) {
+      s5.push({ r: [p.complex_name, p.asset_type, p.project_status, p.location_text, p.developer, p.contractor, p.floors_text,
+        p.site_area_m2, p.gross_area_m2, p.bcr_pct, p.far_pct, p.total_households, p.sale_households, p.parking_total, p.parking_per_hh,
+        p.unit_mix, p.pyeong_price_supply, p.pyeong_price_exclu_ref, p.exclu_ratio != null ? Math.round(p.exclu_ratio * 1000) / 10 : null,
+        p.rank1_rate, p.cut_low, p.cut_avg, p.cut_high, p.move_in_ym, p.announce_date, p.apply_start_dt, p.apply_end_dt, p.winner_date,
+        p.contract_start_dt, p.contract_end_dt, p.pre_sale_limit, p.re_win_limit, p.residence_obligation, p.nearby_avg_pyeong, p.safety_margin_pct, p.pblanc_no] });
+    });
     return [
       { name: '지역요약', rows: s1, widths: [30, 22, 40, 16, 14, 14] },
       { name: '월별추이', rows: s2, widths: [10, 18, 18, 12, 10, 14, 12, 12, 12, 12, 10] },
       { name: '공급파이프라인', rows: s3, widths: [10, 12, 14, 10, 8, 10, 10, 10, 10, 10] },
       { name: '리스크·분양', rows: s4, widths: [30, 10, 44, 40, 14, 14, 12] },
+      { name: '신규분양_사업개요', rows: s5, widths: [34, 10, 10, 34, 30, 24, 24, 12, 12, 9, 9, 10, 10, 9, 9, 30, 14, 14, 9, 12, 10, 10, 10, 10, 12, 18, 18, 12, 18, 18, 12, 12, 12, 14, 12, 16] },
     ];
   }
 

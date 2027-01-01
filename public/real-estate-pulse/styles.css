@@ -246,6 +246,34 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5}
 .footer-right{white-space:nowrap}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
+/* ── 행정계층 요약 · 신규 분양단지 (사업개요) ─────────────── */
+.hier-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ps-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ps-kpis .mini .m-sub{white-space:normal;line-height:1.35}
+.ps-summary{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.presale-cards{display:flex;flex-direction:column;gap:10px}
+.ps-card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#F8FAFC;min-width:0}
+.ps-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.ps-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.ps-name{font-size:14px;font-weight:800;letter-spacing:-.2px}
+.ps-price{font-size:12px;color:var(--slate);white-space:nowrap}
+.ps-price b{color:var(--ink);font-size:13px}
+.ps-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:9px}
+.ps-grid>div{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:#fff;min-width:0}
+.ps-grid span{display:block;font-size:10.5px;font-weight:700;color:var(--slate)}
+.ps-grid b{display:block;font-size:14px;font-weight:800;letter-spacing:-.2px;margin-top:1px;word-break:keep-all}
+.ps-grid b.good{color:var(--green-ink)}
+.ps-grid b.bad{color:var(--red-ink)}
+.ps-grid small{display:block;font-size:10px;color:var(--slate);margin-top:1px;word-break:break-word}
+.ps-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
+.ps-actions .muted{word-break:break-word}
+.ps-ov{margin-top:9px;border-top:1px dashed var(--line2);padding-top:9px}
+.ps-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.ps-table th,.ps-table td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
+.ps-table th{background:#EFF6FF;color:#1E3A8A;font-weight:800;width:112px}
+.ps-table td{background:#fff}
+.ps-table td[colspan="3"]{font-weight:600}
+
 /* ── responsive ─────────────────────────────────────────── */
 @media (max-width:1100px){
   .g5{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -254,6 +282,8 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5}
   .brief-list{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ask-layout{grid-template-columns:1fr}
   .g3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ps-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ps-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:760px){
   .topbar{padding:10px 12px;position:static}
@@ -283,4 +313,8 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5}
   .footer{padding:10px 12px 24px}
   table.tbl th,table.tbl td{padding:6px}
   .ask-cards{grid-template-columns:1fr}
+  .ps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ps-table{font-size:11.5px}
+  .ps-table th,.ps-table td{padding:5px 6px}
+  .ps-table th{width:92px}
 }

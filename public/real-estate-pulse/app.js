@@ -10,13 +10,19 @@
   const nf1 = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   const REP_SGG = {
-    '11': '11440', '26': '26350', '27': '27260', '28': '28185', '29': '29200', '30': '30200', '31': '31140',
-    '36': '36110', '41': '41135', '51': '51130', '43': '43113', '44': '44200', '52': '52111', '46': '46150',
-    '47': '47190', '48': '48250', '50': '50110',
+    '11': '11440', '12': '12240', '26': '26350', '27': '27260', '28': '28185', '30': '30200', '31': '31140',
+    '36': '36110', '41': '41135', '43': '43113', '44': '44200', '47': '47190', '48': '48250',
+    '50': '50110', '51': '51130', '52': '52111',
+  };
+  const SIDO_TYPE_ORDER = ['특별시', '통합특별시', '광역시', '특별자치시', '도', '특별자치도'];
+  const SGG_TYPE_ORDER = ['특례시', '일반시', '군', '자치구', '행정시', '단일시'];
+  const SGG_TYPE_LABEL = {
+    '특례시': '특례시 (하위 일반구 포함)', '일반시': '일반시', '군': '군', '자치구': '자치구',
+    '행정시': '행정시 (제주특별자치도)', '단일시': '단일시 (세종특별자치시)',
   };
   const MAP_LABEL_OFFSET = {
     '서울': [-2, -40], '인천': [-52, 36], '경기': [44, 12], '세종': [-16, -18], '충북': [30, -6], '충남': [-34, 10],
-    '대전': [24, 20], '전북': [-8, 2], '전남': [-26, 18], '광주': [-4, -16], '경북': [6, -12], '대구': [-30, 6],
+    '대전': [24, 20], '전북': [-8, 2], '전남광주': [-2, 14], '경북': [6, -12], '대구': [-30, 6],
     '경남': [-8, 6], '울산': [24, -8], '부산': [22, 16], '강원': [4, 0], '제주': [0, 26],
   };
   const MAP_NAME_FIX = { '강원도': '강원특별자치도', '전라북도': '전북특별자치도' };
@@ -53,6 +59,8 @@
     return '0.0';
   }
   function eok(manwon) { return manwon == null ? '-' : (manwon / 10000).toFixed(2) + '억'; }
+  function fmt2(v) { return v == null || isNaN(v) ? '-' : Number(v).toFixed(2); }
+  function ymFmt(ym) { return ym && String(ym).length >= 6 ? String(ym).slice(0, 4) + '-' + String(ym).slice(4, 6) : (ym || '-'); }
   function signalClass(level) { return level === 'RED' ? 'red' : level === 'AMBER' ? 'amber' : 'green'; }
   function signalLabel(level, label) { return label || ({ RED: '경계', AMBER: '주의', GREEN: '안정' }[level] || '안정'); }
   function signalHtml(level, label, count) {
@@ -113,13 +121,49 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // ── regions selects ──────────────────────────────────────
+  // ── regions selects (행정계층: 시도 유형 optgroup → 시군구 유형 optgroup · 일반구는 상위 시 아래 들여쓰기) ──
   function sidoOptions(selected) {
-    return state.regions.sido.map((s) => `<option value="${s.sido_cd}" ${s.sido_cd === selected ? 'selected' : ''}>${esc(s.short)} · ${esc(s.sido_name)}</option>`).join('');
+    let html = '';
+    const seen = new Set();
+    SIDO_TYPE_ORDER.forEach((t) => {
+      const list = state.regions.sido.filter((si) => (si.sido_type || '') === t);
+      if (!list.length) return;
+      seen.add(t);
+      html += `<optgroup label="${esc(t)}">` + list.map((si) => `<option value="${si.sido_cd}" ${si.sido_cd === selected ? 'selected' : ''}>${esc(si.sido_name)} (${si.sido_cd})</option>`).join('') + '</optgroup>';
+    });
+    const rest = state.regions.sido.filter((si) => !seen.has(si.sido_type || ''));
+    if (rest.length) html += `<optgroup label="기타">` + rest.map((si) => `<option value="${si.sido_cd}" ${si.sido_cd === selected ? 'selected' : ''}>${esc(si.sido_name)} (${si.sido_cd})</option>`).join('') + '</optgroup>';
+    return html;
   }
   function sggOptions(sidoCd, selected) {
-    return state.regions.sigungu.filter((g) => g.sido_cd === sidoCd)
-      .map((g) => `<option value="${g.lawd_cd}" ${g.lawd_cd === selected ? 'selected' : ''}>${esc(g.sigungu_name)} (${g.lawd_cd})</option>`).join('');
+    const list = state.regions.sigungu.filter((g) => g.sido_cd === sidoCd);
+    const kidsBy = {};
+    list.forEach((g) => { if (g.parent_city_cd) (kidsBy[g.parent_city_cd] = kidsBy[g.parent_city_cd] || []).push(g); });
+    const opt = (g, text) => `<option value="${g.lawd_cd}" ${g.lawd_cd === selected ? 'selected' : ''}>${esc(text)}</option>`;
+    const done = new Set();
+    let html = '';
+    SGG_TYPE_ORDER.forEach((t) => {
+      const typed = list.filter((g) => (g.sigungu_type || '') === t && !done.has(g.lawd_cd));
+      if (!typed.length) return;
+      const parts = [];
+      typed.forEach((g) => {
+        if (done.has(g.lawd_cd)) return;
+        done.add(g.lawd_cd);
+        const kids = (kidsBy[g.lawd_cd] || []).slice().sort((x, y) => x.lawd_cd.localeCompare(y.lawd_cd));
+        if (kids.length) {
+          const suffix = t === '특례시' ? ' · 특례시' : ` · 구 ${kids.length}개(상위 묶음)`;
+          parts.push(opt(g, `${g.sigungu_name} (${g.lawd_cd})${suffix}`));
+          kids.forEach((kd) => { done.add(kd.lawd_cd); parts.push(opt(kd, `\u00A0\u00A0\u00A0└ ${kd.sigungu_name} (${kd.lawd_cd})`)); });
+        } else {
+          const suffix = t === '행정시' ? ' · 행정시' : t === '단일시' ? ' · 단일시' : '';
+          parts.push(opt(g, `${g.sigungu_name} (${g.lawd_cd})${suffix}`));
+        }
+      });
+      if (parts.length) html += `<optgroup label="${esc(SGG_TYPE_LABEL[t] || t)}">${parts.join('')}</optgroup>`;
+    });
+    const rest = list.filter((g) => !done.has(g.lawd_cd));
+    if (rest.length) html += `<optgroup label="기타">` + rest.map((g) => opt(g, `${g.sigungu_name} (${g.lawd_cd})`)).join('') + '</optgroup>';
+    return html;
   }
   function bindRegionPickers(root, code, onChange) {
     const reg = state.regions.sigungu.find((g) => g.lawd_cd === code) || state.regions.sigungu[0];
@@ -130,18 +174,47 @@
     sidoSel.onchange = () => {
       const list = state.regions.sigungu.filter((g) => g.sido_cd === sidoSel.value);
       sggSel.innerHTML = sggOptions(sidoSel.value);
-      if (list.length) onChange(list[0].lawd_cd);
+      const first = list.find((g) => g.is_rtms_callable === 1) || list[0];
+      if (first) onChange(first.lawd_cd);
     };
     sggSel.onchange = () => onChange(sggSel.value);
+  }
+  function findRegion(qraw) {
+    const list = state.regions.sigungu;
+    const q0 = String(qraw || '').trim();
+    if (!q0) return null;
+    const q = q0.replace(/\s+/g, '');
+    const direct = list.find((g) => g.lawd_cd === q0) || list.find((g) => g.lawd_cd === q);
+    if (direct) return direct;
+    const strip = (x) => x.replace(/(특별자치시|특별시|광역시|시|군|구)$/, '') || x;
+    const base = (g) => strip(g.sigungu_name);
+    const qn = strip(q);
+    const full = list.find((g) => g.full_name.replace(/\s+/g, '') === q);
+    if (full) return full;
+    // 시·도 이름(예: 광주, 전남, 서울, 경기) → 해당 시·도 대표 지역
+    if (q === qn) {
+      const sido = state.regions.sido.find((si) => si.sido_name === q0 || si.sido_name === q || si.short === q0 || (si.short && q.includes(si.short)));
+      if (sido) {
+        const rep = list.find((g) => g.lawd_cd === REP_SGG[sido.sido_cd]);
+        if (rep) return rep;
+        const first = list.find((g) => g.sido_cd === sido.sido_cd && g.is_rtms_callable === 1);
+        if (first) return first;
+      }
+    }
+    const byBase = list.find((g) => base(g) === qn);
+    if (byBase) return byBase;
+    const hits = list.filter((g) => g.full_name.replace(/\s+/g, '').includes(q) || base(g).includes(qn));
+    if (!hits.length) return null;
+    hits.sort((a2, b2) => (a2.is_rtms_callable === 1 ? 0 : 1) - (b2.is_rtms_callable === 1 ? 0 : 1)
+      || a2.full_name.length - b2.full_name.length || a2.lawd_cd.localeCompare(b2.lawd_cd));
+    return hits[0];
   }
   function bindSearch(input, onPick) {
     if (!input) return;
     input.addEventListener('change', () => {
       const q = input.value.trim();
       if (!q) return;
-      const hit = state.regions.sigungu.find((g) => g.lawd_cd === q)
-        || state.regions.sigungu.find((g) => g.full_name.replace(/\s/g, '').includes(q.replace(/\s/g, '')))
-        || state.regions.sigungu.find((g) => g.sigungu_name.includes(q));
+      const hit = findRegion(q);
       if (hit) { onPick(hit.lawd_cd); input.value = ''; } else { toast('검색 결과가 없습니다: ' + q, true); }
     });
   }
@@ -209,6 +282,30 @@
       </button>`;
     }).join('');
 
+    const H = (state.regions && state.regions.hierarchy) || null;
+    const PSN = n.presale_summary || {};
+    const hierChips = H ? [
+      `<span class="chip chip-blue">시·도 ${fmt(H.sido_total)}개</span>`,
+      `<span class="chip chip-green">실거래 조회단위 ${fmt(H.callable_total)}개</span>`,
+      ...Object.entries(H.callable_by_type || {}).sort((x, y) => x[0].localeCompare(y[0])).map(([t, c]) => `<span class="chip chip-soft">${esc(t)} ${fmt(c)}</span>`),
+      `<span class="chip chip-orange">상위 묶음 ${fmt(H.parent_rows)}개 (특례시 5 + 구 보유 일반시 8)</span>`,
+    ].join('') : '';
+    const hierCard = H ? `
+      <div class="card mt" id="hier-card">
+        <div class="card-title"><span class="bar"></span>전국 행정구역 계층 요약 <small>${esc(H.basis || '')}</small></div>
+        <div class="hier-chips">${hierChips}</div>
+        <div class="muted small mt">${esc(H.note || '')}</div>
+      </div>` : '';
+    const presaleCard = `
+      <div class="card mt" id="presale-home">
+        <div class="card-title"><span class="bar"></span>신규 분양단지 현황 <span class="chip chip-orange" style="margin-left:4px">샘플</span><small>${esc(PSN.badge || '[시연·테스트용 샘플 데이터 · 실제 분양공고 아님]')} · 실거래 조회단위 기준</small></div>
+        <div class="ps-kpis">
+          <div class="mini"><div class="m-label">신규 분양 예정·접수</div><div class="m-val">${fmt(PSN.upcoming_total)}<small>곳</small></div><div class="m-sub">청약접수 ${fmt(PSN.open_count)} · 분양예정 ${fmt(PSN.upcoming_count)} · 마감 ${fmt(PSN.closed_count)}</div></div>
+          <div class="mini"><div class="m-label">평균 공급 평당가</div><div class="m-val">${fmt(PSN.avg_supply_pyeong)}<small>만원/평</small></div><div class="m-sub">전용 환산 ${fmt(PSN.avg_exclu_converted)}만원/평</div></div>
+          <div class="mini"><div class="m-label">평균 안전마진</div><div class="m-val">${fmt1(PSN.avg_safety_margin_pct)}<small>%</small></div><div class="m-sub">(주변 시세 − 분양 전용환산) ÷ 주변 시세</div></div>
+          <div class="mini"><div class="m-label">모집세대수 합</div><div class="m-val">${fmt(PSN.sale_households)}<small>세대</small></div><div class="m-sub">분양단지 ${fmt(PSN.count)}곳 · 시·도별 지도 툴팁에도 표시</div></div>
+        </div>
+      </div>`;
     const briefHtml = (o.briefing_items || []).map((b) => {
       const typ = { unsold_streak: '미분양 연속↑', supply_overhang: '공급과잉', price_up: '가격 급등', price_down: '가격 하락', jeonse_risk: '전세가율', completed_unsold_up: '준공후 미분양' }[b.type] || b.type;
       return `<div class="brief" data-code="${b.lawd_cd}"><div class="b-tag">${esc(typ)}</div><div class="b-title">${esc(b.title)}</div><div class="b-detail">${esc(b.detail)}</div></div>`;
@@ -218,7 +315,7 @@
       <div class="sec-head">
         <div>
           <h2>전국 지도 홈</h2>
-          <p>17개 시·도 · ${n.coverage.sigungu}개 시·군·구 — 지표 탭을 누르면 지도·색상·KPI·랭킹이 바로 전환됩니다.</p>
+          <p>${H ? esc(H.label) : `17개 시·도 · ${n.coverage.sigungu}개 시·군·구`} — 지표 탭을 누르면 지도·색상·KPI·랭킹이 바로 전환됩니다.</p>
         </div>
         <div class="right">
           <span class="chip chip-soft">지표 탭: <b>${esc(meta.label)}</b></span>
@@ -232,7 +329,9 @@
         <div class="legend">${meta.bins.map((b) => `<span class="lg"><span class="sw" style="background:${b.color}"></span>${esc(b.label)}</span>`).join('')}<span class="muted">${esc(meta.unit)} · ${esc(meta.desc)}</span></div>
       </div>
       <div class="grid g5" id="kpi-row">${kpiHtml}</div>
-      <div class="home-grid">
+      ${hierCard}
+      ${presaleCard}
+      <div class="home-grid mt">
         <div class="card">
           <div class="card-title"><span class="bar"></span>시·도별 ${esc(meta.label)} 히트맵 <small>${esc(meta.desc)} · 클릭 시 상세 분석으로 이동</small></div>
           <div class="map-wrap" id="map-wrap"><div class="map-tip" id="map-tip"></div></div>
@@ -292,7 +391,8 @@
     const shapes = feats.map((f) => {
       const name = f.properties.name;
       const norm = MAP_NAME_FIX[name] || name;
-      const short = norm.replace('특별시', '').replace('광역시', '').replace('특별자치시', '').replace('특별자치도', '').replace('도', '');
+      let short = norm.replace('특별시', '').replace('광역시', '').replace('특별자치시', '').replace('특별자치도', '').replace('도', '');
+      if (norm === '전남광주통합특별시') short = '전남광주';
       const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
       let d = '';
       polys.forEach((poly) => poly.forEach((ring) => {
@@ -346,7 +446,7 @@
       labels += `<g pointer-events="none"><text x="${s.lx.toFixed(1)}" y="${s.ly.toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${b.ink}" style="paint-order:stroke;stroke:#fff;stroke-width:2.6px;stroke-linejoin:round">${esc(s.short)}${showVal ? ' ' + v : ''}</text></g>`;
     });
     wrap.innerHTML = `<div class="map-tip" id="map-tip"></div>
-      <svg viewBox="0 0 560 620" role="img" aria-label="대한민국 17개 시·도 히트맵">${paths}${labels}</svg>`;
+      <svg viewBox="0 0 560 620" role="img" aria-label="대한민국 16개 시·도 히트맵">${paths}${labels}</svg>`;
     const tip = $('#map-tip', wrap);
     $$('path', wrap).forEach((el) => {
       const p = byName[el.dataset.name];
@@ -358,6 +458,7 @@
           <div class="t-row"><span>매매 전용 평당가</span><span>${fmt(p.median_pyeong)}만원/평</span></div>
           <div class="t-row"><span>전세가율</span><span>${fmt1(p.jeonse_ratio)}%</span></div>
           <div class="t-row"><span>미분양</span><span>${fmt(p.unsold)}호</span></div>
+          <div class="t-row"><span>신규 분양(예정·접수)</span><span>${fmt(p.presale_upcoming_total)}곳 · 평균 공급 ${fmt(p.presale_avg_supply_pyeong)}만원/평 · 마진 ${fmt1(p.presale_avg_safety_margin_pct)}%</span></div>
           <div class="t-row"><span>순이동 12M</span><span>${sgn(p.net_move_12m)}명</span></div>
           <div class="t-row"><span>PIR</span><span>${fmt1(p.pir)}배</span></div>
           <div class="t-row"><span>신호등</span><span>안정 ${p.risk.GREEN} · 주의 ${p.risk.AMBER} · 경계 ${p.risk.RED}</span></div>`;
@@ -427,21 +528,83 @@
     const pirMax = Math.max(k.pir || 0, sidoPir || 0, natPir || 0, 1);
 
     const flags = d.flags.map((f) => `<div class="flag ${f.level}"><span class="f-tag">${f.level === 'warn' ? '주의' : '양호'}</span><div><div class="f-title">${esc(f.title)}</div><div class="f-detail">${esc(f.detail)}</div></div></div>`).join('');
-    const presales = d.presales.map((p) => `<div class="hist-item"><span><b>${esc(p.complex_name)}</b> <span class="muted">${esc(String(p.house_ty || ''))} · 입주 ${esc(p.move_in_ym || '-')} · 경쟁률 ${p.rank1_rate != null ? fmt1(p.rank1_rate) + ':1' : '-'}</span></span><span>공급 <b>${fmt(p.pyeong_price_supply)}</b> → 전용환산 <b>${fmt(p.pyeong_price_exclu_ref)}</b>만원/평</span></div>`).join('') || '<div class="muted">분양 공고 데이터가 없습니다.</div>';
+    const psm = d.presale_summary || {};
+    const plist = d.presale_list || d.presales || [];
+    const stCls = (st) => st === '청약접수' ? 'chip-green' : st === '분양예정' ? 'chip-blue' : 'chip-slate';
+    const presaleSummaryHtml = `<div class="ps-summary">
+      <span class="chip chip-blue">신규 분양단지 ${fmt(psm.count)}곳</span>
+      <span class="chip chip-green">청약접수 ${fmt(psm.open_count)}</span>
+      <span class="chip chip-blue">분양예정 ${fmt(psm.upcoming_count)}</span>
+      <span class="chip chip-slate">마감 ${fmt(psm.closed_count)}</span>
+      <span class="chip chip-soft">평균 공급 ${fmt(psm.avg_supply_pyeong)}만원/평 → 전용 환산 ${fmt(psm.avg_exclu_converted)}</span>
+      <span class="chip chip-orange">평균 안전마진 ${fmt1(psm.avg_safety_margin_pct)}%</span>
+      <span class="chip chip-soft">모집 ${fmt(psm.sale_households)}세대</span>
+      <span class="chip chip-orange">[시연·테스트용 샘플 데이터 · 실제 분양공고 아님]</span>
+    </div>`;
+    const presaleCardsHtml = plist.map((p) => {
+      const ov = p.business_overview || {};
+      const mg = p.safety_margin_pct;
+      const tid = 'ov-' + String(p.pblanc_no || p.id || '').replace(/[^0-9A-Za-z_-]/g, '');
+      return `<div class="ps-card" data-pblanc="${esc(p.pblanc_no || '')}">
+        <div class="ps-head">
+          <div class="ps-title"><b class="ps-name">${esc(p.complex_name)}</b>
+            <span class="chip ${stCls(p.project_status)}">${esc(p.project_status || '-')}</span>
+            <span class="chip chip-soft">${esc(p.asset_type || '아파트')}</span>
+            <span class="chip chip-slate">${esc(p.pblanc_no || '')}</span></div>
+          <div class="ps-price">공급 <b>${fmt(p.pyeong_price_supply)}</b> → 전용환산 <b>${fmt(p.pyeong_price_exclu_ref)}</b>만원/평</div>
+        </div>
+        <div class="ps-grid">
+          <div><span>모집세대수</span><b>${fmt(p.sale_households)}세대</b><small>총 ${fmt(p.total_households)}세대 중</small></div>
+          <div><span>분양가 (전용률 ${fmt1((p.exclu_ratio || 0) * 100)}%)</span><b>${fmt(p.pyeong_price_supply)}만원/평</b><small>전용 환산 ${fmt(p.pyeong_price_exclu_ref)}만원/평</small></div>
+          <div><span>청약 경쟁률</span><b>${p.rank1_rate != null ? fmt2(p.rank1_rate) + ':1' : '-'}</b><small>누적 ${p.cmlt_rate != null ? fmt2(p.cmlt_rate) + ':1' : '-'}</small></div>
+          <div><span>당첨 가점 (최저/평균)</span><b>${p.cut_low != null ? p.cut_low : '-'} / ${fmt1(p.cut_avg)}점</b><small>최고 ${p.cut_high != null ? p.cut_high : '-'}점</small></div>
+          <div><span>입주예정</span><b>${ymFmt(p.move_in_ym)}</b><small>모집공고 ${esc(p.announce_date || '-')}</small></div>
+          <div><span>주변 시세 대비 안전마진</span><b class="${(mg || 0) >= 0 ? 'good' : 'bad'}">${fmt1(mg)}%</b><small>시세 ${fmt(p.nearby_avg_pyeong)} − 분양 ${fmt(p.pyeong_price_exclu_ref)}</small></div>
+        </div>
+        <div class="ps-actions">
+          <button type="button" class="btn btn-outline btn-sm ps-toggle" data-target="${esc(tid)}" aria-expanded="false">사업개요 보기 ▾</button>
+          <span class="muted small">청약 ${esc(p.apply_start_dt || '-')} ~ ${esc(p.apply_end_dt || '-')} · 당첨발표 ${esc(p.winner_date || '-')} · 계약 ${esc(p.contract_start_dt || '-')} ~ ${esc(p.contract_end_dt || '-')}</span>
+        </div>
+        <div class="ps-ov" id="${esc(tid)}" style="display:none">
+          <table class="ps-table">
+            <tbody>
+              <tr><th>대지위치</th><td colspan="3">${esc(ov.location_text || p.location_text || '-')}</td></tr>
+              <tr><th>사업주체 (시행사/신탁사)</th><td>${esc(p.developer || '-')}</td><th>시공사</th><td>${esc(p.contractor || '-')}</td></tr>
+              <tr><th>건축규모</th><td>${esc(p.floors_text || ov.floors_text || '-')}</td><th>동 수</th><td>${ov.bldg_count != null ? fmt(ov.bldg_count) + '개 동' : (p.bldg_count != null ? fmt(p.bldg_count) + '개 동' : '-')}</td></tr>
+              <tr><th>대지면적</th><td>${fmt(p.site_area_m2)}㎡</td><th>연면적</th><td>${fmt(p.gross_area_m2)}㎡</td></tr>
+              <tr><th>건폐율</th><td>${fmt1(p.bcr_pct)}%</td><th>용적률</th><td>${fmt1(p.far_pct)}%</td></tr>
+              <tr><th>총 세대수 / 분양</th><td>${fmt(ov.total_households)} / ${fmt(ov.sale_households)}세대</td><th>주차대수</th><td>${fmt(p.parking_total)}대 (세대당 ${fmt1(p.parking_per_hh)}대)</td></tr>
+              <tr><th>주택형 (전용면적 구성)</th><td colspan="3">${esc(p.unit_mix || ov.unit_mix || '-')}</td></tr>
+              <tr><th>분양·청약 일정</th><td colspan="3">모집공고 ${esc(p.announce_date || '-')} · 접수 ${esc(p.apply_start_dt || '-')} ~ ${esc(p.apply_end_dt || '-')} · 당첨발표 ${esc(p.winner_date || '-')} · 계약 ${esc(p.contract_start_dt || '-')} ~ ${esc(p.contract_end_dt || '-')} · 입주예정 ${ymFmt(p.move_in_ym)}</td></tr>
+              <tr><th>전매제한</th><td>${esc(p.pre_sale_limit || '-')}</td><th>재당첨제한</th><td>${esc(p.re_win_limit || '-')}</td></tr>
+              <tr><th>실거주 의무</th><td>${esc(p.residence_obligation || '-')}</td><th>대표 주택형 분양가</th><td>${p.total_price != null ? fmt(p.total_price) + '만원 (' + (p.total_price / 10000).toFixed(2) + '억 · ' + esc(p.house_ty || '') + ')' : '-'}</td></tr>
+            </tbody>
+          </table>
+          <div class="muted small">※ [시연·테스트용 샘플 데이터 · 실제 분양공고 아님] — 위치·사업주체·시공사·규모·규제·일정은 모두 가상 샘플입니다. ${esc(d.badge || '')}</div>
+        </div>
+      </div>`;
+    }).join('') || '<div class="muted">신규 분양단지 데이터가 없습니다.</div>';
+    const hierChips = [
+      d.sido_type ? `<span class="chip chip-soft">시·도 유형 · ${esc(d.sido_type)}</span>` : '',
+      d.sigungu_type ? `<span class="chip chip-blue">${esc(d.sigungu_type)}</span>` : '',
+      d.parent_city_name ? `<span class="chip chip-soft">${esc(d.parent_city_name)} 소속 일반구</span>` : '',
+      d.is_rtms_callable === 0 ? `<span class="chip chip-orange">상위 묶음 행 · 하위 일반구 ${d.sigungu_type === '특례시' ? '포함' : '포함'}</span>` : `<span class="chip chip-green">실거래 조회단위</span>`,
+    ].join('');
     const macro = Object.entries(d.macro || {}).slice(0, 6).map(([code, m]) => `<span class="chip chip-soft" title="${esc(m.name)}">${esc(m.name.split('(')[0])} <b>${fmt1(m.value)}${esc(m.unit === '%' ? '%' : '')}</b></span>`).join('');
 
     view.innerHTML = `
       <div class="detail-head">
         <h2>${esc(d.full_name)}</h2>
         <span class="chip chip-blue">lawd_cd ${esc(d.lawd_cd)}</span>
+        ${hierChips}
         <span class="chip ${lvl === 'RED' ? 'chip-red' : lvl === 'AMBER' ? 'chip-orange' : 'chip-green'}">시장온도 ${fmt1(k.market_temp)} · ${esc(k.risk_label)}</span>
         <span class="chip chip-soft">${esc(d.sido_name)}</span>
         <span class="chip chip-green">전용 평당가 기준</span>
         <span class="spacer"></span>
         <select class="sel sel-sido" title="시·도"></select>
         <select class="sel sel-sgg" title="시·군·구"></select>
-        <input class="inp input-sm" id="d-search" list="sgg-list" placeholder="시·군·구 검색 (예: 마포구)" style="width:170px">
-        <datalist id="sgg-list">${state.regions ? state.regions.sigungu.map((g) => `<option value="${esc(g.full_name)}">${g.lawd_cd}</option>`).join('') : ''}</datalist>
+        <input class="inp input-sm" id="d-search" list="sgg-list" placeholder="지역 검색 (예: 포천·수원·영통·부천·군위·분당)" style="width:170px">
+        <datalist id="sgg-list">${state.regions ? state.regions.sigungu.map((g) => `<option value="${esc(g.full_name)}">${esc(g.sigungu_type)} · ${g.lawd_cd}</option>`).join('') : ''}</datalist>
       </div>
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <div class="row">
@@ -454,8 +617,8 @@
           <span class="muted">기준 ${esc(d.as_of)} (샘플) · 기간 탭은 차트 표시 구간</span>
         </div>
         <div class="row">
-          <button class="btn btn-ghost btn-sm" id="d-export-pdf" title="인쇄 대화상자에서 PDF로 저장">⬇ PDF 리포트 (2쪽)</button>
-          <button class="btn btn-ghost btn-sm" id="d-export-excel" title="4시트 XLSX 내려받기">⬇ Excel (4시트)</button>
+          <button class="btn btn-ghost btn-sm" id="d-export-pdf" title="인쇄 대화상자에서 PDF로 저장">⬇ PDF 리포트 (3쪽)</button>
+          <button class="btn btn-ghost btn-sm" id="d-export-excel" title="5시트 XLSX 내려받기">⬇ Excel (5시트)</button>
           <button class="btn btn-outline btn-sm" id="d-add-compare">＋ 비교함에 추가</button>
         </div>
       </div>
@@ -528,16 +691,16 @@
         </div>
       </div>
 
-      <div class="grid g2 mt">
-        <div class="card">
-          <div class="card-title"><span class="bar"></span>최근 분양(청약홈 연계 예정) 단지 <small>공급 평당가와 전용 환산 참고치 병기</small></div>
-          <div class="presale-list">${presales}</div>
-        </div>
-        <div class="card">
-          <div class="card-title"><span class="bar"></span>거시 지표 스냅샷 <small>기준월 ${esc(d.as_of)} · 시연 값</small></div>
-          <div class="row">${macro || '<span class="muted">금리 데이터 없음</span>'}</div>
-          <div class="kv mt" style="border-top:1px dashed var(--line);padding-top:8px"><span>시장온도 구성 점수 (0~100)</span><span class="muted">가격모멘텀 ${fmt1(d.subscores.s_price_momentum)} · 거래량 ${fmt1(d.subscores.s_trade_volume)} · 전세가율 ${fmt1(d.subscores.s_jeonse_ratio)} · 순이동 ${fmt1(d.subscores.s_net_migration)} · PIR ${fmt1(d.subscores.s_pir_burden)} · 미분양 ${fmt1(d.subscores.s_unsold)} · 공급 ${fmt1(d.subscores.s_supply_pipeline)} · 청약 ${fmt1(d.subscores.s_subscription)}</span></div>
-        </div>
+      <div class="card mt" id="presale-section">
+        <div class="card-title"><span class="bar"></span>신규 분양단지 <small>사업개요 포함 · 공급 평당가와 전용 환산 병기 · 배지: [시연·테스트용 샘플 데이터 · 실제 분양공고 아님]</small></div>
+        ${presaleSummaryHtml}
+        <div class="presale-cards">${presaleCardsHtml}</div>
+      </div>
+
+      <div class="card mt">
+        <div class="card-title"><span class="bar"></span>거시 지표 스냅샷 <small>기준월 ${esc(d.as_of)} · 시연 값</small></div>
+        <div class="row">${macro || '<span class="muted">금리 데이터 없음</span>'}</div>
+        <div class="kv mt" style="border-top:1px dashed var(--line);padding-top:8px"><span>시장온도 구성 점수 (0~100)</span><span class="muted">가격모멘텀 ${fmt1(d.subscores.s_price_momentum)} · 거래량 ${fmt1(d.subscores.s_trade_volume)} · 전세가율 ${fmt1(d.subscores.s_jeonse_ratio)} · 순이동 ${fmt1(d.subscores.s_net_migration)} · PIR ${fmt1(d.subscores.s_pir_burden)} · 미분양 ${fmt1(d.subscores.s_unsold)} · 공급 ${fmt1(d.subscores.s_supply_pipeline)} · 청약 ${fmt1(d.subscores.s_subscription)}</span></div>
       </div>
       <div class="muted mt small">※ 전용 평당가 = 거래금액 ÷ (전용면적 excluUseAr ÷ 3.305785) · 공급 평당가 전용 환산 = 공급 평당가 ÷ 전용률(75%) · ${esc(d.badge || '')}</div>`;
 
@@ -548,6 +711,14 @@
     $('#d-add-compare', view).addEventListener('click', () => addCompare(d.lawd_cd));
     $('#d-export-pdf', view).addEventListener('click', () => { if (window.REP_EXPORT) window.REP_EXPORT.pdf(d.lawd_cd); });
     $('#d-export-excel', view).addEventListener('click', () => { if (window.REP_EXPORT) window.REP_EXPORT.excel(d.lawd_cd); });
+    $$('.ps-toggle', view).forEach((b) => b.addEventListener('click', () => {
+      const el = document.getElementById(b.dataset.target);
+      if (!el) return;
+      const open = el.style.display === 'none' || !el.style.display;
+      el.style.display = open ? 'block' : 'none';
+      b.textContent = open ? '사업개요 접기 ▴' : '사업개요 보기 ▾';
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }));
 
     drawDetailCharts(d);
   }
@@ -782,6 +953,7 @@
       { label: '시장온도', sub: '0~100 · 활황 정도', render: (it) => `<b>${fmt1(it.market_temp)}</b> <span class="muted">${it.temp_delta >= 0 ? '▲' : '▼'} ${fmt1(Math.abs(it.temp_delta || 0))}</span>` },
       { label: '매매 전용 평당가', sub: '중위 · 84㎡ 환산 · 평균', render: (it) => `<b>${fmt(it.median_pyeong_exclu)}</b>만원/평 <div class="muted small">84㎡ ${fmt1(it.h84_median_eok)}억 · 평균 ${fmt(it.avg_pyeong_exclu)}</div>` },
       { label: '전세가율', sub: '전세 중위 ÷ 매매 중위', render: (it) => `<b>${fmt1(it.jeonse_ratio)}%</b> <div class="muted small">전세 중위 ${fmt(it.jeonse_median_deposit)}만원</div>` },
+      { label: '신규 분양단지', sub: '분양단지 수 · 상태(기준 2027-01-01) · 평균 공급 평당가 · 평균 안전마진', render: (it) => `<b>${fmt(it.presale_count)}곳</b> <span class="muted">(청약접수 ${fmt(it.presale_open_count)} · 분양예정 ${fmt(it.presale_upcoming_count)} · 마감 ${fmt(it.presale_closed_count)})</span> <div class="muted small">평균 공급 ${fmt(it.presale_avg_supply_pyeong)}만원/평 · 평균 안전마진 ${fmt1(it.presale_avg_safety_margin_pct)}%</div>` },
       { label: '신규 분양가', sub: '공급 평당가 → 전용 환산', render: (it) => `공급 <b>${fmt(it.presale_supply_pyeong)}</b> <div class="muted small">→ 전용 환산 ${fmt(it.presale_exclu_converted)} (전용률 ${fmt1((it.exclu_ratio || .75) * 100)}%)</div>` },
       { label: '안전마진', sub: '(전용 시세 − 분양 전용환산) ÷ 시세', render: (it) => `<b>${fmt1(it.safety_margin_pct)}%</b> <div class="muted small">시세 ${fmt(it.avg_pyeong_exclu)} − 분양 ${fmt(it.presale_exclu_converted)}</div>` },
       { label: '미분양 (준공후)', sub: '일반 미분양 · 전월비', render: (it) => `<b>${fmt(it.unsold_general)}</b>호 <span class="muted">(준공후 ${fmt(it.unsold_completed)})</span> <div class="muted small">전월 ${sgn(it.unsold_mom_pct, 1)}%</div>` },
@@ -992,6 +1164,7 @@
     try {
       const [health, regions] = await Promise.all([api('/api/health'), api('/api/regions')]);
       state.health = health; state.regions = regions;
+      state.hierarchy = regions.hierarchy || null;
       $('#foot-health').textContent = `정적 JSON 번들${health.static_bundle ? '' : ''} · 총 ${fmt(health.total_rows)}행 · 모드 ${health.mode === 'demo_sample' ? '시연 샘플(DEMO)' : '실데이터'} · 저장: 이 브라우저(localStorage)`;
       $('#top-asof').textContent = `기준 ${health.as_of || '-'} (샘플)`;
       $('#top-mode').textContent = health.mode === 'demo_sample' ? 'DEMO · 샘플 모드' : 'LIVE';
