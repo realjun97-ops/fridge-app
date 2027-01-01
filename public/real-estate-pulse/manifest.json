@@ -1,0 +1,19 @@
+{
+  "name": "Real Estate Pulse KR — 전국 부동산 동향 (시연 샘플)",
+  "short_name": "RE Pulse KR",
+  "description": "전국 17개 시·도 · 85개 시·군·구 부동산 동향·사업성 조사 대시보드. 모든 수치는 시연·테스트용 샘플 데이터이며 실제 시세가 아닙니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "/real-estate-pulse/",
+  "start_url": "/real-estate-pulse/",
+  "scope": "/real-estate-pulse/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F1F5F9",
+  "theme_color": "#0B1B36",
+  "icons": [
+    { "src": "/real-estate-pulse/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/real-estate-pulse/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/real-estate-pulse/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
