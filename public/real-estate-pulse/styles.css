@@ -311,6 +311,7 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5}
   .sec-head h2{font-size:17px}
   .hbar-row{grid-template-columns:104px 1fr 84px}
   .footer{padding:10px 12px 24px}
+  .footer-right{white-space:normal;overflow-wrap:anywhere;max-width:100%}
   table.tbl th,table.tbl td{padding:6px}
   .ask-cards{grid-template-columns:1fr}
   .ps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
